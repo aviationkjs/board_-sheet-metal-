@@ -85,6 +85,7 @@
     "materialRequests": {
       ".read": true,
       "items": {
+        ".indexOn": ["status", "createdAt", "handledAt"],
         "$id": {
           ".write": true,
           ".validate": "newData.hasChildren(['no', 'process', 'pn', 'qty', 'status', 'requester', 'createdAt'])",

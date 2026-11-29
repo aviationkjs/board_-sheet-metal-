@@ -72,6 +72,16 @@ users/{id}/requestAdmin: true
 - 정리 창: 건수 · 처리일 범위 · 처리결과별 · 구분별 요약 → ① CSV 받기 ② 메일 등으로 공유(CSV 첨부, 안 되는 기기는 mailto) → ③ 삭제.
 - ①이나 ②를 마쳐야 ③이 켜진다. 미처리 청구는 대상이 아니다. 로그 `MATREQ_DELETE_PURGE`.
 
+## 5-3. 데이터 사용량 줄이기 (11/29)
+
+Spark 무료 한도(내려받기 월 약 10GB) 안에서 청구가 수천~수만 건 쌓여도 버티도록 전체를 받지 않는다.
+
+- 대문 배지: `status == pending` 청구만 받아서 센다.
+- 자재청구 페이지: ① 미처리 전부 ② 최근 200건(`createdAt` 기준, '이전 청구 200건 더 보기'로 늘림) ③ admin 은 처리 후 30일 지난 정리 대상만 추가로 받는다. 월 필터·검색은 받은 범위 안에서 동작.
+- 새 청구 알림: 화면을 연 뒤 생긴 청구만 받는다(`createdAt >= 연 시각`).
+- 담당자 화면의 로그 전체 읽기 제거 — 청구자는 청구에 저장된 `createdBy` 로만 표시 (없는 예전 청구는 '-').
+- 규칙: `materialRequests/items` 에 `.indexOn: ["status", "createdAt", "handledAt"]` (없으면 Firebase 가 전체를 내려보내 효과가 없음).
+
 ## 6. 배포 체크
 
 1. `database.rules.json`을 Firebase 콘솔 › Realtime Database › 규칙에 붙여넣고 **게시** (안 하면 저장은 되지만 값 검사가 빠짐)
