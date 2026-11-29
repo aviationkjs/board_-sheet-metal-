@@ -82,6 +82,12 @@ Spark 무료 한도(내려받기 월 약 10GB) 안에서 청구가 수천~수만
 - 담당자 화면의 로그 전체 읽기 제거 — 청구자는 청구에 저장된 `createdBy` 로만 표시 (없는 예전 청구는 '-').
 - 규칙: `materialRequests/items` 에 `.indexOn: ["status", "createdAt", "handledAt"]` (없으면 Firebase 가 전체를 내려보내 효과가 없음).
 
+## 5-4. PN 앞부분 고르기 (11/29)
+
+- 청구 창 PN 칸 앞 `앞부분 ▼`(선택 사항). 고르면 뒷부분만 이어서 쓰고 '저장될 PN' 미리보기. 안 고르면 전체 직접 입력.
+- 기본 목록: [솔리드 리벳] MS20470AD·D·DD, MS20426AD·D·DD, NAS1097AD / [블라인드 리벳] CR3213, CR3212, CR3243, CR3223, CR3523, CR3524, NAS1398, NAS1399
+- 담당자·admin 은 PN 옆 `목록 편집`에서 고침 (한 줄에 하나, `[묶음 이름]` 줄로 묶음, 최대 80개, 영문 대문자·숫자·하이픈 20자). `materialRequests/pnPrefixes` 에 저장, 비우면 기본 목록. 로그 `MATREQ_UPDATE_PREFIX`.
+
 ## 6. 배포 체크
 
 1. `database.rules.json`을 Firebase 콘솔 › Realtime Database › 규칙에 붙여넣고 **게시** (안 하면 저장은 되지만 값 검사가 빠짐)

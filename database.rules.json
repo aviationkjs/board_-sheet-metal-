@@ -84,6 +84,16 @@
     "materialConsumption": { ".read": true, ".write": true },
     "materialRequests": {
       ".read": true,
+      "pnPrefixes": {
+        ".write": true,
+        "$g": {
+          "name":  { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "codes": {
+            "$i": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9][A-Z0-9-]{0,19}$/)" }
+          },
+          "$other": { ".validate": false }
+        }
+      },
       "items": {
         ".indexOn": ["status", "createdAt", "handledAt"],
         "$id": {
