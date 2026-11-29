@@ -5,7 +5,7 @@
  * 앱을 완전히 끈 상태에서는 오지 않습니다 (그건 Firebase Blaze + 서버 함수가 필요).
  * 대문(app.js)과 자재청구 페이지(material_request.html)가 함께 불러 씁니다.
  */
-import { ref, onValue, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { ref, onValue, get, query, orderByChild, startAt } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
 const ITEMS = "materialRequests/items";
 const PAGE = "material_request.html";
@@ -57,7 +57,8 @@ export async function watchNewRequests(db, username) {
   const seen = new Set();
   let first = true;
   const start = Date.now();
-  onValue(ref(db, ITEMS), snap => {
+  // 이 화면을 연 뒤 새로 생긴 청구만 받습니다 (전체를 받지 않음, 규칙 .indexOn: createdAt)
+  onValue(query(ref(db, ITEMS), orderByChild("createdAt"), startAt(start - 60000)), snap => {
     const all = snap.val() || {};
     Object.entries(all).forEach(([k, r]) => {
       if (seen.has(k)) return;

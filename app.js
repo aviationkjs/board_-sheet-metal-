@@ -7,9 +7,12 @@ import {
   update,
   remove,
   set,
-  get
+  get,
+  query,
+  orderByChild,
+  equalTo
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import { watchNewRequests } from "./matreq-notify.js?v=20261127";
+import { watchNewRequests } from "./matreq-notify.js?v=20261129";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -406,9 +409,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 자재청구 미처리 건수 배지 (탭 줄) — FMS · IR · B/S 로 처리되지 않은 청구
   const matReqBadge = document.getElementById("matReqBadge");
-  onValue(ref(db, "materialRequests/items"), (snap) => {
-    const items = Object.values(snap.val() || {});
-    const open = items.filter(r => r && !["FMS", "IR", "BS"].includes(r.status)).length;
+  // 미처리(pending) 청구만 받아서 셉니다 — 전체를 받지 않아 데이터 사용량이 늘지 않음 (규칙 .indexOn: status)
+  onValue(query(ref(db, "materialRequests/items"), orderByChild("status"), equalTo("pending")), (snap) => {
+    const open = Object.keys(snap.val() || {}).length;
     if (!matReqBadge) return;
     matReqBadge.textContent = open;
     matReqBadge.hidden = open === 0;
