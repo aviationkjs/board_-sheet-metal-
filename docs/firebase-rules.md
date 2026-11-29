@@ -3,6 +3,11 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-11-30 — 로그인한 앱만 읽고 쓰기(`auth != null`) 준비 완료.** 모든 페이지가 DB 를 쓰기 전에 Firebase 익명 로그인을 합니다(`auth-ready.js`).
+> 저녁 게시 순서: ① 콘솔 **Authentication → Sign-in method → 익명(Anonymous) 사용 설정** → ② 앱을 한 번 열어 **Authentication → Users** 에 익명 사용자가 생기는지 확인
+> → ③ `docs/database.rules.auth.json` 전체를 규칙에 붙여넣고 게시 → ④ 문제가 생기면 `database.rules.json`(지금 규칙)을 다시 게시해 되돌림.
+> ①을 하기 전에 ③을 게시하면 앱 전체가 멈춥니다.
+
 > **2026-11-24 — 공지·답글·달력·투표를 추가했습니다.** `notices`(투표 `poll`·`votes` 포함) / `replies` / `events` 경로가 새로 필요합니다.
 > 아래 A안을 다시 붙여넣고 게시하지 않으면 **공지 작성·답글·일정 저장이 전부 거부**됩니다.
 

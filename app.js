@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { authReady } from "./auth-ready.js?v=20261130";
 import {
   getDatabase,
   ref,
@@ -25,6 +26,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
 const db = getDatabase(app);
 const notesRef = ref(db, "notes");
 const usersRef = ref(db, "users");

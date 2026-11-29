@@ -4,6 +4,7 @@
  * Firebase 설정은 다른 단일 페이지들(remove_list.html, gantt.html …)과 같은 방식으로 각자 가집니다.
  */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { authReady } from "./auth-ready.js?v=20261130";
 import {
   getDatabase, ref, push, onValue, update, remove, get
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
@@ -20,6 +21,7 @@ const firebaseConfig = {
 
 // app.js가 이미 초기화했으면 그 앱을 그대로 씁니다.
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
 const db = getDatabase(app);
 
 const username = localStorage.getItem("username");

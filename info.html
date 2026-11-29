@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<script src="session-guard.js?v=20261130"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="manifest" href="manifest.json">
@@ -1283,6 +1284,8 @@ try {
     messagingSenderId: "300454183349",
     appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
   });
+  const { authReady } = await import("./auth-ready.js?v=20261130");
+  await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
   const db = getDatabase(app);
   const ROWS_PATH = "drill_rows";        // 관리자가 추가한 행
   const OV_PATH   = "drill_overrides";   // 기본 행에 대한 수정 · 숨김
