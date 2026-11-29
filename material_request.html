@@ -552,7 +552,7 @@ function cleanGroups(raw){
 function renderPreOptions(){
   const keep = $("fPre").value;
   PN_CODES = pnGroups.flatMap(g => g.codes).sort((a, b) => b.length - a.length);   // 긴 것부터 맞춰 봄
-  $("fPre").innerHTML = `<option value="">앞부분 ▼</option>` + pnGroups.map(g => {
+  $("fPre").innerHTML = `<option value="">선택</option>` + pnGroups.map(g => {
     const opts = g.codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
     return g.name ? `<optgroup label="${esc(g.name)}">${opts}</optgroup>` : opts;
   }).join("");
