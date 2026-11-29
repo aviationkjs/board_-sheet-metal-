@@ -152,6 +152,7 @@
   .pn-row select:focus{outline:none;border-color:var(--amber)}
   .pn-row input{flex:1;min-width:0}
   .pn-preview{font-size:13px;color:var(--muted);margin-top:6px;min-height:18px}
+  .pn-edit{float:right;font-size:12px;color:var(--amber-text);text-decoration:none}
   .pn-preview b{color:var(--amber-text)}
 
   @media(min-width:560px){.overlay{align-items:center}.modal{border-radius:12px}}
@@ -226,7 +227,7 @@
         <label><input type="radio" name="fCat" value="수명"> 수명</label>
       </div>
     </div>
-    <div class="field"><label>PN</label>
+    <div class="field"><label>PN <a href="#" class="pn-edit" id="pnEditLink" style="display:none;">목록 편집</a></label>
       <div class="pn-row">
         <select id="fPre" aria-label="PN 앞부분 고르기 (선택)"></select>
         <input type="text" id="fPn" maxlength="40" placeholder="예: MS20470AD4-5" autocapitalize="characters">
@@ -262,6 +263,22 @@
     <div class="purge-hint">①이나 ② 중 하나를 마쳐야 삭제할 수 있어요. 미처리 청구는 정리 대상이 아닙니다.
       ②에서 공유 창이 뜨면 Gmail·메일 앱을 고르세요 (공유가 안 되는 기기는 메일 쓰기 창이 열리니 ①에서 받은 파일을 첨부하세요).</div>
     <div class="modal-actions"><button class="cancel" id="purgeClose">닫기</button></div>
+  </div>
+</div>
+
+<!-- PN 앞부분 목록 편집 (담당자·admin) -->
+<div class="overlay" id="pnOv" style="z-index:60">
+  <div class="modal">
+    <h3>PN 앞부분 목록 편집</h3>
+    <div class="field"><label>한 줄에 하나씩. <b>[묶음 이름]</b> 줄 아래로 묶여요.</label>
+      <textarea id="pnText" rows="14" style="min-height:260px;font-variant-ligatures:none" spellcheck="false" autocapitalize="characters"></textarea>
+    </div>
+    <div class="purge-hint">예) [솔리드 리벳] 다음 줄부터 MS20470AD, MS20426AD … 저장하면 모든 사람의 청구 창에 바로 반영돼요.</div>
+    <div class="modal-actions">
+      <button class="cancel" id="pnReset" style="flex:0 0 auto;padding:13px 14px">기본 목록</button>
+      <button class="cancel" id="pnCancel">취소</button>
+      <button class="save" id="pnSave">저장</button>
+    </div>
   </div>
 </div>
 
@@ -514,44 +531,82 @@ $("fSave").onclick = async () => {
 };
 
 /* ---- PN 앞부분 미리 고르기 (선택) ----
-   골라 두면 입력칸에는 뒷부분만 이어서 씁니다. 안 고르면 지금처럼 전체를 직접 씁니다. */
-const PN_PRESETS = [
-  { group: "솔리드 리벳", items: [
-    ["MS20470AD", "유니버설 헤드 · 2117"],
-    ["MS20470D",  "유니버설 헤드 · 2017"],
-    ["MS20470DD", "유니버설 헤드 · 2024"],
-    ["MS20426AD", "100° 접시머리 · 2117"],
-    ["MS20426D",  "100° 접시머리 · 2017"],
-    ["MS20426DD", "100° 접시머리 · 2024"],
-    ["NAS1097AD", "100° 접시머리(낮은 헤드) · 2117"]
-  ]},
-  { group: "블라인드 리벳", items: [
-    ["CR3213", "CherryMAX 유니버설"],
-    ["CR3212", "CherryMAX 접시머리"],
-    ["CR3243", "CherryMAX 유니버설 · 오버사이즈"],
-    ["CR3223", "CherryMAX 벌브형"],
-    ["CR3523", "CherryMAX 유니버설"],
-    ["CR3524", "CherryMAX 접시머리"],
-    ["CR2712", "Cherry"],
-    ["NAS1398", "블라인드 · 돌출 헤드"],
-    ["NAS1399", "블라인드 · 100° 접시머리"]
-  ]}
+   골라 두면 입력칸에는 뒷부분만 이어서 씁니다. 안 고르면 지금처럼 전체를 직접 씁니다.
+   목록은 담당자·admin 이 청구 창의 '목록 편집'에서 고칠 수 있고 materialRequests/pnPrefixes 에 저장됩니다.
+   저장된 목록이 없으면 아래 기본 목록을 씁니다. */
+const PN_DEFAULT = [
+  { name: "솔리드 리벳",   codes: ["MS20470AD", "MS20470D", "MS20470DD", "MS20426AD", "MS20426D", "MS20426DD", "NAS1097AD"] },
+  { name: "블라인드 리벳", codes: ["CR3213", "CR3212", "CR3243", "CR3223", "CR3523", "CR3524", "NAS1398", "NAS1399"] }
 ];
-const PN_CODES = PN_PRESETS.flatMap(g => g.items.map(i => i[0])).sort((a, b) => b.length - a.length);  // 긴 것부터 맞춰 봄
+const PN_PATH = "materialRequests/pnPrefixes";
+const PN_MAX = 80;
+let pnGroups = PN_DEFAULT;
+let PN_CODES = [];
 const normPn = v => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
-$("fPre").innerHTML = `<option value="">앞부분 ▼</option>` + PN_PRESETS.map(g =>
-  `<optgroup label="${esc(g.group)}">${g.items.map(([c, d]) => `<option value="${esc(c)}" data-short="${esc(c)}" data-long="${esc(c)} — ${esc(d)}">${esc(c)}</option>`).join("")}</optgroup>`
-).join("");
-// 목록을 펼칠 때는 설명까지, 고른 뒤 칸에는 코드만 보이게 (폰에서 칸이 잘리지 않도록)
-const preLabels = long => [...$("fPre").options].forEach(o => { if (o.dataset.short) o.textContent = long ? o.dataset.long : o.dataset.short; });
-["focus", "pointerdown"].forEach(ev => $("fPre").addEventListener(ev, () => preLabels(true)));
-["change", "blur"].forEach(ev => $("fPre").addEventListener(ev, () => preLabels(false)));
-const preDesc = c => (PN_PRESETS.flatMap(g => g.items).find(i => i[0] === c) || [])[1] || "";
+function cleanGroups(raw){
+  const arr = Array.isArray(raw) ? raw : Object.values(raw || {});
+  return arr.map(g => ({ name: String((g && g.name) || "").trim(),
+                         codes: (Array.isArray(g && g.codes) ? g.codes : Object.values((g && g.codes) || {})).map(normPn).filter(Boolean) }))
+            .filter(g => g.codes.length);
+}
+function renderPreOptions(){
+  const keep = $("fPre").value;
+  PN_CODES = pnGroups.flatMap(g => g.codes).sort((a, b) => b.length - a.length);   // 긴 것부터 맞춰 봄
+  $("fPre").innerHTML = `<option value="">앞부분 ▼</option>` + pnGroups.map(g => {
+    const opts = g.codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    return g.name ? `<optgroup label="${esc(g.name)}">${opts}</optgroup>` : opts;
+  }).join("");
+  if (keep && PN_CODES.includes(keep)) $("fPre").value = keep;
+}
+renderPreOptions();
+onValue(ref(db, PN_PATH), snap => {
+  const g = cleanGroups(snap.val());
+  pnGroups = g.length ? g : PN_DEFAULT;
+  renderPreOptions();
+});
+
+/* 목록 편집 (담당자·admin): 한 줄에 하나, [묶음 이름] 줄로 묶음을 나눔 */
+const toText = groups => groups.map(g => (g.name ? `[${g.name}]\n` : "") + g.codes.join("\n")).join("\n\n");
+function fromText(t){
+  const groups = []; let cur = null;
+  String(t || "").split(/\r?\n/).forEach(line => {
+    const l = line.trim();
+    if (!l) return;
+    const m = l.match(/^\[(.+)\]$/);
+    if (m) { cur = { name: m[1].trim().slice(0, 20), codes: [] }; groups.push(cur); return; }
+    if (!cur) { cur = { name: "", codes: [] }; groups.push(cur); }
+    const c = normPn(l);
+    if (c && !cur.codes.includes(c)) cur.codes.push(c);
+  });
+  return groups.filter(g => g.codes.length);
+}
+$("pnEditLink").style.display = canManage ? "" : "none";
+$("pnEditLink").onclick = e => {
+  e.preventDefault();
+  $("pnText").value = toText(pnGroups);
+  $("pnOv").classList.add("open");
+};
+$("pnCancel").onclick = () => $("pnOv").classList.remove("open");
+$("pnReset").onclick = () => { $("pnText").value = toText(PN_DEFAULT); };
+$("pnSave").onclick = async () => {
+  if (!canManage) return;
+  const groups = fromText($("pnText").value);
+  const codes = groups.flatMap(g => g.codes);
+  const bad = codes.filter(c => !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(c));
+  if (bad.length) { alert(`영문 대문자·숫자·하이픈(-)만, 20자까지 쓸 수 있어요:\n${bad.slice(0, 5).join(", ")}`); return; }
+  if (codes.length > PN_MAX) { alert(`목록은 ${PN_MAX}개까지예요. 지금 ${codes.length}개입니다.`); return; }
+  if (!codes.length && !confirm("목록을 비우면 기본 목록이 보입니다. 비울까요?")) return;
+  try {
+    await update(ref(db, "materialRequests"), { pnPrefixes: groups.length ? groups : null });
+    await recordLog("MATREQ_UPDATE_PREFIX", { groups: groups.map(g => `${g.name}:${g.codes.length}`).join(", "), total: codes.length });
+    $("pnOv").classList.remove("open");
+  } catch (e) { console.error("목록 저장 오류:", e); alert("저장 실패: " + e.message); }
+};
 function composedPn(){ return normPn($("fPre").value + $("fPn").value); }
 function updatePnPreview(){
   const pre = $("fPre").value;
   $("fPn").placeholder = pre ? (pre.startsWith("CR") || pre.startsWith("NAS13") ? "이어서: -4-03" : "이어서: 4-5") : "예: MS20470AD4-5";
-  $("pnPreview").innerHTML = pre ? `저장될 PN: <b>${esc(composedPn() || pre)}</b> · ${esc(preDesc(pre))}` : "";
+  $("pnPreview").innerHTML = pre ? `저장될 PN: <b>${esc(composedPn() || pre)}</b>` : "";
 }
 function setPnFields(pn){
   const v = normPn(pn);
