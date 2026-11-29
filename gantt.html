@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<script src="session-guard.js?v=20261130"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <link rel="manifest" href="manifest.json">
@@ -173,6 +174,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { authReady } from "./auth-ready.js?v=20261130";
 import { getDatabase, ref, get, set, update, remove, onValue, push,
          runTransaction, onDisconnect, query, orderByKey }
   from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
@@ -186,11 +188,12 @@ const app = initializeApp({
   messagingSenderId: "300454183349",
   appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
 });
+await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
 const db = getDatabase(app);
 
 /* 보드와 동일한 로그인 방식 */
 const username = localStorage.getItem("username");
-if (!username) location.href = "auth.html";
+if (!username) location.replace("index.html");
 document.getElementById("me").textContent = username;
 
 const G      = "gantt";

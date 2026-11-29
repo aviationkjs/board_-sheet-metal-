@@ -1,0 +1,175 @@
+{
+  "rules": {
+    "users": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null",
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "lastLogin": { ".validate": "newData.isNumber()" },
+        "hasPin":    { ".validate": "newData.isBoolean()" }
+      }
+    },
+    "secrets": {
+      ".read": false,
+      "$id": {
+        "pinHash": {
+          ".write": "auth != null && (!data.exists() || !newData.exists())",
+          ".validate": "newData.isString() && newData.val().length === 64"
+        },
+        "loginProbe": {
+          ".write": "auth != null && newData.val() === data.parent().child('pinHash').val()"
+        }
+      }
+    },
+    "notes":               { ".read": "auth != null", ".write": "auth != null" },
+    "notices": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null",
+        "title":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+        "body":       { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "author":     { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+        "level":      { ".validate": "newData.val() === 'normal' || newData.val() === 'important'" },
+        "pinned":     { ".validate": "newData.isBoolean()" },
+        "archived":   { ".validate": "newData.isBoolean()" },
+        "dateFrom":   { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+        "dateTo":     { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+        "createdAt":  { ".validate": "newData.isNumber()" },
+        "updatedAt":  { ".validate": "newData.isNumber()" },
+        "replyCount": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "readers": {
+          "$user": { ".validate": "newData.isNumber()" }
+        },
+        "poll": {
+          "closed":  { ".validate": "newData.isBoolean()" },
+          "options": {
+            "$oid": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" }
+          },
+          "$other": { ".validate": true }
+        },
+        "votes": {
+          "$user": { ".validate": "newData.isString() && newData.val().length <= 20" }
+        },
+        "$other": { ".validate": true }
+      }
+    },
+    "replies": {
+      ".read": "auth != null",
+      "$noticeId": {
+        "$id": {
+          ".write": "auth != null",
+          "user":      { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+          "text":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500" },
+          "createdAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": true }
+        }
+      }
+    },
+    "events": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null",
+        "title":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "date":      { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+        "endDate":   { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+        "color":     { ".validate": "newData.isString() && newData.val().length <= 10" },
+        "author":    { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "$other":    { ".validate": true }
+      }
+    },
+    "duty":                { ".read": "auth != null", ".write": "auth != null" },
+    "logs":                { ".read": "auth != null", ".write": "auth != null" },
+    "materialConsumption": { ".read": "auth != null", ".write": "auth != null" },
+    "materialRequests": {
+      ".read": "auth != null",
+      "pnPrefixes": {
+        ".write": "auth != null",
+        "$g": {
+          "name":  { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "codes": {
+            "$i": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9][A-Z0-9-]{0,19}$/)" }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "items": {
+        ".indexOn": ["status", "createdAt", "handledAt"],
+        "$id": {
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren(['no', 'process', 'pn', 'qty', 'status', 'requester', 'createdAt'])",
+          "no":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "category":  { ".validate": "newData.val() === '성능' || newData.val() === '수명'" },
+          "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "pn":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "qty":       { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "unit":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "status":    { ".validate": "newData.val() === 'pending' || newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+          "note":      { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "requester": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "createdBy": { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+          "createdAt": { ".validate": "newData.isNumber()" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "handledAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": false }
+        }
+      }
+    },
+    "takryu_scores": {
+      ".read": "auth != null",
+      "$key": {
+        ".write": "auth != null && root.child('users').child($key).exists()"
+      }
+    },
+    "gantt": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "tasks": {
+        "$id": {
+          "name":  { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "start": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "days":  { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 365" },
+          "order": { ".validate": "!newData.exists() || newData.isNumber()" },
+          "color": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 9)" },
+          "$other": { ".validate": true }
+        }
+      },
+      "$other": { ".validate": true }
+    },
+    "drill_rows": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$id": {
+        "inch":  { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 4" },
+        "inchMax":  { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() > 0 && newData.val() <= 4)" },
+        "no":    { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 200)" },
+        "frac":  { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 12)" },
+        "memo":  { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)" },
+        "nose":  { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 60)" },
+        "gun":   { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 60)" },
+        "cleco": { ".validate": "!newData.exists() || newData.val() === 'silver' || newData.val() === 'copper' || newData.val() === 'black' || newData.val() === 'brass'" },
+        "photo": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)" },
+        "$other": { ".validate": true }
+      }
+    },
+    "drill_overrides": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$key": {
+        "hidden": { ".validate": "!newData.exists() || newData.isBoolean()" },
+        "inch":   { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() > 0 && newData.val() <= 4)" },
+        "inchMax":  { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() > 0 && newData.val() <= 4)" },
+        "no":     { ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 200)" },
+        "frac":   { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 12)" },
+        "memo":   { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)" },
+        "nose":   { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 60)" },
+        "gun":    { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 60)" },
+        "cleco":  { ".validate": "!newData.exists() || newData.val() === 'silver' || newData.val() === 'copper' || newData.val() === 'black' || newData.val() === 'brass'" },
+        "photo":  { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)" },
+        "$other": { ".validate": true }
+      }
+    }
+  }
+}
