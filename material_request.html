@@ -78,7 +78,8 @@
   .seg{display:flex;gap:8px}
   .seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px;border:1px solid var(--line-2);
     border-radius:8px;cursor:pointer;font-size:15px;background:var(--bg)}
-  .seg input{accent-color:var(--amber)}
+  .field .seg input{accent-color:var(--amber);width:auto;padding:0;margin:0;border:none}
+  .field .seg label{display:flex;margin:0;color:var(--text);font-size:15px}
   .seg label:has(input:checked){border-color:var(--amber);background:var(--amber-dim);color:var(--amber-text);font-weight:600}
 
   .empty{padding:56px 20px;text-align:center;color:var(--muted);font-size:14px}
@@ -141,6 +142,14 @@
   .more-note{font-size:12px;color:var(--muted);margin-bottom:8px}
   .more-btn{background:var(--panel);border:1px solid var(--line-2);color:var(--text);font-size:14px;
     padding:10px 18px;border-radius:9999px;cursor:pointer;font-family:inherit}
+
+  .pn-row{display:flex;gap:8px}
+  .pn-row select{flex:0 0 auto;max-width:46%;background:var(--bg);border:1px solid var(--line-2);color:var(--text);
+    padding:12px 8px;border-radius:8px;font-size:15px;font-family:var(--sans)}
+  .pn-row select:focus{outline:none;border-color:var(--amber)}
+  .pn-row input{flex:1;min-width:0}
+  .pn-preview{font-size:13px;color:var(--muted);margin-top:6px;min-height:18px}
+  .pn-preview b{color:var(--amber-text)}
 
   @media(min-width:560px){.overlay{align-items:center}.modal{border-radius:12px}}
 
@@ -214,7 +223,13 @@
         <label><input type="radio" name="fCat" value="수명"> 수명</label>
       </div>
     </div>
-    <div class="field"><label>PN</label><input type="text" id="fPn" maxlength="40" placeholder="예: MS20470AD4-5" autocapitalize="characters"></div>
+    <div class="field"><label>PN</label>
+      <div class="pn-row">
+        <select id="fPre" aria-label="PN 앞부분 고르기 (선택)"></select>
+        <input type="text" id="fPn" maxlength="40" placeholder="예: MS20470AD4-5" autocapitalize="characters">
+      </div>
+      <div class="pn-preview" id="pnPreview"></div>
+    </div>
     <div class="row2">
       <div class="field"><label>수량</label><input type="number" id="fQty" min="1" step="any" inputmode="decimal"></div>
       <div class="field"><label>단위</label><input type="text" id="fUnit" maxlength="30" list="unitList" placeholder="EA, ft, 장 …"></div>
@@ -451,7 +466,7 @@ function openForm(id){
   $("fSave").textContent = r ? "저장" : "청구";
   $("fNo").value   = r ? r.no : "";
   $("fProc").value = r ? r.process : "";
-  $("fPn").value   = r ? r.pn : "";
+  setPnFields(r ? r.pn : "");
   $("fQty").value  = r ? r.qty : "";
   $("fUnit").value = r ? (r.unit||"") : "";
   $("fReq").value  = r ? (r.requester||"") : "";
@@ -468,7 +483,7 @@ $("fSave").onclick = async () => {
   const no        = $("fNo").value.trim();
   const category  = (catInputs().find(i => i.checked) || {}).value || "";
   const process   = $("fProc").value.trim();
-  const pn        = $("fPn").value.trim().toUpperCase().replace(/\s+/g, "");
+  const pn        = composedPn();
   const qty       = Number($("fQty").value);
   const unit      = $("fUnit").value.trim();
   const requester = $("fReq").value.trim();
@@ -477,6 +492,7 @@ $("fSave").onclick = async () => {
   if (!category)  { alert("구분(성능 / 수명)을 고르세요."); return; }
   if (!process)   { alert("공정을 입력하세요."); return; }
   if (!pn)        { alert("PN을 입력하세요."); return; }
+  if ($("fPre").value && !normPn($("fPn").value)) { alert(`${$("fPre").value} 뒤에 이어질 PN을 입력하세요.`); return; }
   if (!(qty > 0)) { alert("수량은 0보다 커야 합니다."); return; }
   if (!requester) { alert("신청자를 입력하세요."); return; }
   const fields = { no, category, process, pn, qty, unit, requester, note, updatedAt: Date.now() };
@@ -493,6 +509,62 @@ $("fSave").onclick = async () => {
     formOv.classList.remove("open");
   } catch (e) { console.error("청구 저장 오류:", e); alert("저장 실패: " + e.message); }
 };
+
+/* ---- PN 앞부분 미리 고르기 (선택) ----
+   골라 두면 입력칸에는 뒷부분만 이어서 씁니다. 안 고르면 지금처럼 전체를 직접 씁니다. */
+const PN_PRESETS = [
+  { group: "솔리드 리벳", items: [
+    ["MS20470AD", "유니버설 헤드 · 2117"],
+    ["MS20470D",  "유니버설 헤드 · 2017"],
+    ["MS20470DD", "유니버설 헤드 · 2024"],
+    ["MS20426AD", "100° 접시머리 · 2117"],
+    ["MS20426D",  "100° 접시머리 · 2017"],
+    ["MS20426DD", "100° 접시머리 · 2024"],
+    ["NAS1097AD", "100° 접시머리(낮은 헤드) · 2117"]
+  ]},
+  { group: "블라인드 리벳", items: [
+    ["CR3213", "CherryMAX 유니버설"],
+    ["CR3212", "CherryMAX 접시머리"],
+    ["CR3243", "CherryMAX 유니버설 · 오버사이즈"],
+    ["CR3223", "CherryMAX 벌브형"],
+    ["CR3523", "CherryMAX 유니버설"],
+    ["CR3524", "CherryMAX 접시머리"],
+    ["CR2712", "Cherry"],
+    ["NAS1398", "블라인드 · 돌출 헤드"],
+    ["NAS1399", "블라인드 · 100° 접시머리"]
+  ]}
+];
+const PN_CODES = PN_PRESETS.flatMap(g => g.items.map(i => i[0])).sort((a, b) => b.length - a.length);  // 긴 것부터 맞춰 봄
+const normPn = v => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+$("fPre").innerHTML = `<option value="">앞부분 ▼</option>` + PN_PRESETS.map(g =>
+  `<optgroup label="${esc(g.group)}">${g.items.map(([c, d]) => `<option value="${esc(c)}" data-short="${esc(c)}" data-long="${esc(c)} — ${esc(d)}">${esc(c)}</option>`).join("")}</optgroup>`
+).join("");
+// 목록을 펼칠 때는 설명까지, 고른 뒤 칸에는 코드만 보이게 (폰에서 칸이 잘리지 않도록)
+const preLabels = long => [...$("fPre").options].forEach(o => { if (o.dataset.short) o.textContent = long ? o.dataset.long : o.dataset.short; });
+["focus", "pointerdown"].forEach(ev => $("fPre").addEventListener(ev, () => preLabels(true)));
+["change", "blur"].forEach(ev => $("fPre").addEventListener(ev, () => preLabels(false)));
+const preDesc = c => (PN_PRESETS.flatMap(g => g.items).find(i => i[0] === c) || [])[1] || "";
+function composedPn(){ return normPn($("fPre").value + $("fPn").value); }
+function updatePnPreview(){
+  const pre = $("fPre").value;
+  $("fPn").placeholder = pre ? (pre.startsWith("CR") || pre.startsWith("NAS13") ? "이어서: -4-03" : "이어서: 4-5") : "예: MS20470AD4-5";
+  $("pnPreview").innerHTML = pre ? `저장될 PN: <b>${esc(composedPn() || pre)}</b> · ${esc(preDesc(pre))}` : "";
+}
+function setPnFields(pn){
+  const v = normPn(pn);
+  const hit = PN_CODES.find(c => v.startsWith(c));
+  $("fPre").value = hit || "";
+  $("fPn").value = hit ? v.slice(hit.length) : v;
+  updatePnPreview();
+}
+$("fPre").onchange = () => {
+  // 이미 전체 PN 을 쳐 두었는데 같은 앞부분을 고르면 겹치지 않게 뒷부분만 남김
+  const pre = $("fPre").value, cur = normPn($("fPn").value);
+  if (pre && cur.startsWith(pre)) $("fPn").value = cur.slice(pre.length);
+  updatePnPreview();
+  $("fPn").focus();
+};
+$("fPn").oninput = updatePnPreview;
 
 /* ---- 상세 · 처리 ---- */
 const detailOv = $("detailOv");
