@@ -231,7 +231,7 @@
         };
         
         // 페이지 로드 시 로그 로드
-        window.addEventListener('load', loadLogs);
+        if (document.readyState === 'complete') loadLogs(); else window.addEventListener('load', loadLogs);   // 익명 로그인 대기 뒤에도 실행되도록
     </script>
 </body>
 </html>

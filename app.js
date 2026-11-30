@@ -15,6 +15,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { watchNewRequests } from "./matreq-notify.js?v=20261129";
 
+const whenDomReady = fn => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fn) : fn());
+
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
   authDomain: "board-sheet-metal.firebaseapp.com",
@@ -325,7 +327,9 @@ function autoResize(el) {
   el.style.height = el.scrollHeight + "px";
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+// 위에서 익명 로그인을 기다리는(await) 동안 DOMContentLoaded 가 이미 지나갔을 수 있으므로
+// 이미 준비됐으면 바로 실행합니다 (안 그러면 더보기 메뉴·사역표 등이 연결되지 않음)
+whenDomReady(() => {
   const addNoteBtn = document.getElementById("addNoteBtn");
   const deleteAllBtn = document.getElementById("deleteAllBtn");
   const infoBtn = document.getElementById("infoBtn");
