@@ -222,7 +222,7 @@
             }
         }
 
-        window.addEventListener('load', load);
+        if (document.readyState === 'complete') load(); else window.addEventListener('load', load);   // 익명 로그인 대기 뒤에도 실행되도록
     </script>
 </body>
 </html>
