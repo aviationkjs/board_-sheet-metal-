@@ -1,7 +1,7 @@
 // AI 인사이트 (규칙 기반) — 분석 화면이 이미 계산한 숫자를 규칙으로 읽어 문장으로 만듭니다.
 // 외부 AI 를 부르지 않습니다. 문장 목록·조건·기준값은 기획서 'AI 인사이트' 탭과 같습니다 (ID 도 같음).
-import * as L from "./analytics-ledger.js?v=20261201";
-import { normPn } from "./stats-keys.js?v=20261201";
+import * as L from "./analytics-ledger.js?v=20261202";
+import { normPn } from "./stats-keys.js?v=20261202";
 
 const DAY = 864e5;
 export const INSIGHT_DEFAULTS = {

@@ -315,7 +315,7 @@ import {
   getDatabase, ref, onValue, push, update, remove, query as fbQuery, orderByChild, equalTo, limitToLast, startAt, endAt
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { isRequestManager, watchNewRequests, askNotifyPermission, notifySupported } from "./matreq-notify.js?v=20261129";
-import { addStat, reqEvent, ledgerPut, ledgerDel, ledgerPatch } from "./stats-write.js?v=20261201";
+import { addStat, reqEvent, ledgerPut, ledgerDel, ledgerPatch } from "./stats-write.js?v=20261202";
 // 원장 한 줄 (기체별·공정×사람 분석용) — 넘버는 기체 1대의 공정 1개
 const reqLedger = r => ({ k: "req", ts: r.createdAt, no: r.no, process: r.process, pn: r.pn, cat: r.category, unit: r.unit,
   qty: r.qty, user: r.requester || r.createdBy, reason: r.reason || "",

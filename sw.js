@@ -8,7 +8,7 @@
  *   - Firebase 실시간 데이터( *.firebaseio.com ) : 항상 실시간으로 주고받아야 함
  *   - FT-200 PDF (13MB) : 용량이 커서 제외
  */
-const VERSION = "v20261202-2";
+const VERSION = "v20261202-3";
 const CACHE = "board-" + VERSION;
 
 /* 처음 설치할 때 미리 받아 두는 화면들 (쿼리 ?v= 없이 적습니다) */
@@ -61,7 +61,7 @@ self.addEventListener("install", e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     // 하나가 실패해도 설치 자체는 되도록 개별 처리합니다.
-    await Promise.all(SHELL.map(u => c.add(u).catch(err => console.warn("[sw] 미리받기 실패:", u, err))));
+    await Promise.all(SHELL.map(u => c.add(new Request(u, { cache: "reload" })).catch(err => console.warn("[sw] 미리받기 실패:", u, err))));
   })());
 });
 
@@ -111,7 +111,24 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // 그 밖의 파일: 저장본을 먼저 보여 주고 뒤에서 새로 받아 둡니다.
+  // 우리 파일(js·css·그림): 네트워크 우선 — 배포 직후에도 화면과 코드가 어긋나지 않게. 안 되면 저장본.
+  //   (예전에는 저장본을 먼저 써서, 새 화면이 옛 js 를 불러와 기능이 안 나오는 일이 있었음)
+  if (sameOrigin) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      try {
+        const fresh = await fetch(req.url, { cache: "no-cache", credentials: "same-origin" });
+        if (!fresh.ok) throw new Error("HTTP " + fresh.status);
+        c.put(req, fresh.clone());
+        return fresh;
+      } catch (err) {
+        return (await c.match(req, { ignoreSearch: true })) || new Response("", { status: 504, statusText: "오프라인" });
+      }
+    })());
+    return;
+  }
+
+  // 바깥 파일(글꼴 · Firebase SDK): 저장본을 먼저 보여 주고 뒤에서 새로 받아 둡니다.
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     const hit = await c.match(req, { ignoreSearch: true });

@@ -1,7 +1,7 @@
 // 자재 분석용 테스트 자료 v2 (2026-01 ~ 2026-11)
 // 원장(한 건 = 한 줄) 1,000줄 이상을 만들고, 월별 요약과 재고 기준 품목도 그 원장에서 계산합니다.
 // 같은 씨앗(SEED)이면 몇 번을 만들어도 똑같은 자료가 나옵니다.
-import { STATS_VERSION, groupKey, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261201";
+import { STATS_VERSION, groupKey, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261202";
 
 const SEED = 20261202;
 const START = Date.parse("2026-01-01T00:00:00+09:00");

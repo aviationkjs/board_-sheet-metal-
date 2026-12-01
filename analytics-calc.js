@@ -1,5 +1,5 @@
 // 자재 분석 계산 (화면과 분리 — 숫자만 다룹니다)
-import { normPn } from "./stats-keys.js?v=20261201";
+import { normPn } from "./stats-keys.js?v=20261202";
 
 const DAY = 864e5;
 

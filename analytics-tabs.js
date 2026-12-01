@@ -1,7 +1,7 @@
 // 분석 화면: '공정 × 사람', '기체별' 탭과 기본 탭의 O(처리 소요일)·V(재청구 예측) 블록
 // 모든 막대·점·칸에 data-k 를 달아 두어 값이 바뀔 때 부드럽게 움직입니다 (analytics-motion.js).
-import * as L from "./analytics-ledger.js?v=20261201";
-import { REASONS } from "./stats-keys.js?v=20261201";
+import * as L from "./analytics-ledger.js?v=20261202";
+import { REASONS } from "./stats-keys.js?v=20261202";
 
 export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const nf = v => Number.isInteger(v) ? v.toLocaleString("ko-KR") : v.toLocaleString("ko-KR", { maximumFractionDigits: 1 });
