@@ -8,7 +8,7 @@
  *   - Firebase 실시간 데이터( *.firebaseio.com ) : 항상 실시간으로 주고받아야 함
  *   - FT-200 PDF (13MB) : 용량이 커서 제외
  */
-const VERSION = "v20261201-4";
+const VERSION = "v20261201-5";
 const CACHE = "board-" + VERSION;
 
 /* 처음 설치할 때 미리 받아 두는 화면들 (쿼리 ?v= 없이 적습니다) */
@@ -89,7 +89,9 @@ self.addEventListener("fetch", e => {
   if (req.mode === "navigate") {
     e.respondWith((async () => {
       try {
-        const fresh = await fetch(req);
+        // 브라우저 HTTP 캐시(깃허브 페이지는 최대 10분)를 건너뛰고 서버에 새 판인지 물어봄
+        const fresh = await fetch(req.url, { cache: "no-cache", credentials: "same-origin" });
+        if (!fresh.ok) throw new Error("HTTP " + fresh.status);
         const c = await caches.open(CACHE);
         c.put(req, fresh.clone());
         return fresh;
