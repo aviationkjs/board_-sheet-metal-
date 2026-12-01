@@ -1,5 +1,5 @@
 // 원장(ledger) 기반 계산 — '공정 × 사람', '기체별' 탭과 기본 탭의 O·V 블록
-import { normPn, acOf, REASONS, ymd } from "./stats-keys.js?v=20261202";
+import { normPn, acOf, REASONS, ymd } from "./stats-keys.js?v=20261202b";
 
 const DAY = 864e5;
 const kstDate = ts => new Date(ts + 9 * 3600e3);

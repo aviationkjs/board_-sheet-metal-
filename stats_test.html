@@ -147,14 +147,14 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-        import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202";
-        import { TEST_SETS, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261202";
-        import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261202";
-        import { planLedger } from "./stats-backfill.js?v=20261202";
-        import { ledgerRow } from "./stats-write.js?v=20261202";
-        import { INSIGHT_DEFAULTS, INSIGHT_LABELS } from "./analytics-insight.js?v=20261202";
-        import { STATS_ROOT, STATS_VERSION } from "./stats-keys.js?v=20261202";
-        import { planBackfill, applyEvents } from "./stats-backfill.js?v=20261202";
+        import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202b";
+        import { TEST_SETS, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261202b";
+        import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261202b";
+        import { planLedger } from "./stats-backfill.js?v=20261202b";
+        import { ledgerRow } from "./stats-write.js?v=20261202b";
+        import { INSIGHT_DEFAULTS, INSIGHT_LABELS } from "./analytics-insight.js?v=20261202b";
+        import { STATS_ROOT, STATS_VERSION } from "./stats-keys.js?v=20261202b";
+        import { planBackfill, applyEvents } from "./stats-backfill.js?v=20261202b";
 
         const currentUser = localStorage.getItem('username');
         if (currentUser !== 'admin') {

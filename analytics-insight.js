@@ -1,7 +1,7 @@
 // AI 인사이트 (규칙 기반) — 분석 화면이 이미 계산한 숫자를 규칙으로 읽어 문장으로 만듭니다.
 // 외부 AI 를 부르지 않습니다. 문장 목록·조건·기준값은 기획서 'AI 인사이트' 탭과 같습니다 (ID 도 같음).
-import * as L from "./analytics-ledger.js?v=20261202";
-import { normPn } from "./stats-keys.js?v=20261202";
+import * as L from "./analytics-ledger.js?v=20261202b";
+import { normPn } from "./stats-keys.js?v=20261202b";
 
 const DAY = 864e5;
 export const INSIGHT_DEFAULTS = {
@@ -20,14 +20,14 @@ export const INSIGHT_DEFAULTS = {
   idleDays: 90,     // 안 쓰는 재고
   overDays: 180,    // 과다 재고
   silentDays: 14,   // 입력 없음 경고
-  show: 6,          // 카드에 보일 개수 (+ 좋은 신호 1)
+  perGrade: 5,      // 등급(주의·참고·좋음·정보)마다 보일 최대 개수
 };
 export const INSIGHT_LABELS = {
   minN: "비율 문장을 내는 최소 건수", spike: "급증 배수", drop: "급감 비율 (0~1)", minAvg: "급증·급감 최소 평균",
   lowRatio: "청구 대비 소모 낮음 (0~1)", highRatio: "청구 대비 소모 높음", userLow: "사람 청구 대비 소모 낮음 (0~1)",
   conc: "한 사람 몰림 (0~1)", rework: "재작업·파손 높음 (0~1)", acRatio: "기체 × 공정 이상 배수", slowDays: "처리 느림 (일)",
   staleDays: "미처리·대기 오래됨 (일)", orderSoon: "주문 임박 (일)", idleDays: "안 쓰는 재고 (일)", overDays: "과다 재고 (일치)",
-  silentDays: "입력 없음 경고 (일)", show: "카드에 보일 개수",
+  silentDays: "입력 없음 경고 (일)", perGrade: "등급마다 보일 최대 개수",
 };
 const GRADE_W = { 주의: 3, 참고: 2, 좋음: 1.5, 정보: 1 };
 export const AREA = { S: "전체", P: "공정", U: "사람", A: "기체·넘버", M: "PN·재고", C: "청구 주기", R: "청구 처리", Q: "사유·품질", T: "시기", J: "성능·수명", D: "데이터 품질", G: "좋은 신호" };
@@ -376,17 +376,19 @@ export function buildInsights(ctx) {
   }
 }
 
-// 카드에 보일 것 고르기: 고정(S1·D11) + 대상별 하나씩 상위 n개 + 좋은 신호 1개
-export function pickInsights(list, show = INSIGHT_DEFAULTS.show) {
+// 보일 것 고르기: 요약(S1)·테스트 표시(D11)는 고정, 등급마다 점수 순 최대 n개 (같은 대상은 하나만)
+export const GRADES = ["주의", "참고", "좋음", "정보"];
+export function pickInsights(list, perGrade = INSIGHT_DEFAULTS.perGrade) {
   const pinned = list.filter(o => o.id === "D11" || o.id === "S1").sort((a, b) => (a.id === "D11" ? -1 : 1));
-  const seen = new Set(), top = [];
-  for (const o of list) {
-    if (o.id === "S1" || o.id === "D11" || o.grade === "좋음" || o.grade === "정보") continue;
-    if (seen.has(o.target)) continue;
-    seen.add(o.target); top.push(o);
-    if (top.length >= show) break;
+  const byGrade = {};
+  for (const g of GRADES) {
+    const seen = new Set(), pick = [];
+    for (const o of list) {
+      if (o.grade !== g || o.id === "S1" || o.id === "D11" || seen.has(o.target)) continue;
+      seen.add(o.target); pick.push(o);
+      if (pick.length >= perGrade) break;
+    }
+    byGrade[g] = { list: pick, total: list.filter(o => o.grade === g && o.id !== "S1" && o.id !== "D11").length };
   }
-  if (top.length < show) for (const o of list) { if (top.length >= show) break; if (o.grade === "정보" && o.id !== "S1" && o.id !== "D11" && !seen.has(o.target)) { seen.add(o.target); top.push(o); } }
-  const good = list.find(o => o.grade === "좋음");
-  return { pinned, top, good, warn: list.filter(o => o.grade === "주의").length };
+  return { pinned, byGrade, warn: byGrade["주의"].total };
 }
