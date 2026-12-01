@@ -3,6 +3,8 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-02 (2) — 테스트 세트 3가지** `stats_test/info` 에 `set`·`setName` 추가. 세트를 넣기 전에 다시 게시하세요.
+
 > **2026-12-02 — AI 인사이트 기준값** `analyticsConfig/insight` 추가. 데이터 관리 화면에서 기준을 저장하려면 다시 게시하세요 (게시 전에도 인사이트는 기본값으로 나옴).
 
 > **2026-12-01 (3) — 자재 분석 7~12단계.** `ledger`(원장), `analyticsConfig`(넘버→기체 규칙), `stats_test/ledger`·`stats_test/items`, 청구 `reason` 추가. **머지 전에 먼저 게시**하세요 (추가만 해서 지금 앱에는 영향 없음).
@@ -236,6 +238,8 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         "updatedAt": { ".validate": "newData.isNumber()" },
         "version":   { ".validate": "newData.isNumber()" },
         "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "set":       { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9" },
+        "setName":   { ".validate": "newData.isString() && newData.val().length <= 30" },
         "$other":    { ".validate": false }
       },
       "ledger": {

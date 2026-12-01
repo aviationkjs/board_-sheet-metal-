@@ -163,7 +163,7 @@ export function buildInsights(ctx) {
   if (acRows.length) {
     const Q = L.byAircraft(acRows, metric);
     const avgAc = Q.reduce((s, o) => s + o.use, 0) / Q.length;
-    if (Q[0] && avgAc) add("A1", "정보", `${이가(Q[0].ac)} 가장 많이 썼어요 (${nf(Q[0].use)}${U}, 기체 평균의 ${r1(Q[0].use / avgAc)}배).`, { target: "A:" + Q[0].ac, go: { tab: "ac", card: "cardQ", sel: { ac: Q[0].ac } } });
+    if (Q[0] && avgAc) add("A1", "정보", `${이가(Q[0].ac)} 가장 많이 썼어요 (${nf(Q[0].use)}${U}${Q[0].use / avgAc >= 1.2 ? `, 기체 평균의 ${r1(Q[0].use / avgAc)}배` : ""}).`, { target: "A:" + Q[0].ac, go: { tab: "ac", card: "cardQ", sel: { ac: Q[0].ac } } });
     const H = L.heat(acRows, r => r.ac, r => r.process, metric);
     for (const p of H.cols) {
       const vals = H.rows.map(a => H.cells.get(a + "|" + p) || 0), avg = vals.reduce((s, v) => s + v, 0) / vals.length;

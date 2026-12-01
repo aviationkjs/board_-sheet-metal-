@@ -203,6 +203,8 @@
         "updatedAt": { ".validate": "newData.isNumber()" },
         "version":   { ".validate": "newData.isNumber()" },
         "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "set":       { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9" },
+        "setName":   { ".validate": "newData.isString() && newData.val().length <= 30" },
         "$other":    { ".validate": false }
       },
       "ledger": {
