@@ -272,6 +272,9 @@
         "$no": { ".validate": "newData.isString() && newData.val().length <= 20" }
       },
       "ledgerBackfillAt": { ".validate": "newData.isNumber()" },
+      "insight": {
+        "$k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" }
+      },
       "updatedAt": { ".validate": "newData.isNumber()" },
       "$other":  { ".validate": false }
     },

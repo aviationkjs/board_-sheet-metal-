@@ -78,6 +78,13 @@
             <div class="actions"><button class="btn btn-primary" id="acSave">규칙 저장</button></div>
         </div>
 
+        <h2>AI 인사이트 기준</h2>
+        <div class="hint">분석 화면 맨 위 'AI 인사이트' 문장이 나오는 기준입니다. 너무 자주 뜨는 문장은 기준을 올리고, 안 뜨면 내리세요. 비우면 기본값을 씁니다.</div>
+        <div class="card">
+            <div id="insForm" style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center"></div>
+            <div class="actions"><button class="btn btn-primary" id="insSave">기준 저장</button><button class="btn" id="insReset">모두 기본값으로</button></div>
+        </div>
+
         <h2>원장 복원 (실데이터, 여러 번 해도 같음)</h2>
         <div class="hint">
             '공정 × 사람'·'기체별' 탭은 원장(한 건 = 한 줄)을 읽습니다. 남아 있는 청구, 로그에 남은 지난 청구(취소·삭제 제외), 공정이 적힌 소모 이력으로 원장을 채웁니다.
@@ -131,6 +138,7 @@
         import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261201";
         import { planLedger } from "./stats-backfill.js?v=20261201";
         import { ledgerRow } from "./stats-write.js?v=20261201";
+        import { INSIGHT_DEFAULTS, INSIGHT_LABELS } from "./analytics-insight.js?v=20261201";
         import { STATS_ROOT, STATS_VERSION } from "./stats-keys.js?v=20261201";
         import { planBackfill, applyEvents } from "./stats-backfill.js?v=20261201";
 
@@ -313,12 +321,30 @@
             const c = readForm();
             try {
                 await set(ref(db, CONFIG_PATH), { ...c, map: Object.keys(c.map).length ? c.map : null,
-                    ledgerBackfillAt: cfg.ledgerBackfillAt || null, updatedAt: Date.now() });
+                    ledgerBackfillAt: cfg.ledgerBackfillAt || null, insight: cfg.insight || null, updatedAt: Date.now() });
                 await recordLog('ANALYTICS_AC_RULE', { mode: c.acMode, sep: c.acSep, len: c.acLen, map: Object.keys(c.map).length });
                 alert('규칙을 저장했습니다.');
                 loadCfg();
             } catch (e) { alert('저장 실패: ' + e.message); }
         };
+
+        /* ---------- AI 인사이트 기준 ---------- */
+        function renderInsForm() {
+            const cur = (cfg && cfg.insight) || {};
+            $('insForm').innerHTML = Object.keys(INSIGHT_DEFAULTS).map(k => `<label class="muted" for="ins_${k}">${esc(INSIGHT_LABELS[k] || k)} <small>(기본 ${INSIGHT_DEFAULTS[k]})</small></label>
+                <input class="field" id="ins_${k}" data-k="${k}" type="number" step="any" min="0" style="width:90px" value="${cur[k] ?? ''}" placeholder="${INSIGHT_DEFAULTS[k]}">`).join('');
+        }
+        $('insSave').onclick = async () => {
+            const v = {};
+            document.querySelectorAll('#insForm input').forEach(i => { if (i.value !== '' && isFinite(Number(i.value))) v[i.dataset.k] = Number(i.value); });
+            try {
+                await update(ref(db, CONFIG_PATH), { insight: Object.keys(v).length ? v : null, updatedAt: Date.now() });
+                cfg.insight = v;
+                await recordLog('ANALYTICS_INSIGHT_RULE', v);
+                alert('기준을 저장했습니다.');
+            } catch (e) { alert('저장 실패: ' + e.message + '\nFirebase 규칙을 다시 게시했는지 확인하세요.'); }
+        };
+        $('insReset').onclick = () => { document.querySelectorAll('#insForm input').forEach(i => { i.value = ''; }); };
 
         /* ---------- 원장 복원 ---------- */
         let lgRows = [];
@@ -358,7 +384,7 @@
 
         loadStatus();
         loadBackfill();
-        loadCfg().then(loadLedgerPlan);
+        loadCfg().then(() => { renderInsForm(); loadLedgerPlan(); });
     </script>
 </body>
 </html>
