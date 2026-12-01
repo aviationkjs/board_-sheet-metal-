@@ -1,7 +1,7 @@
 // 실데이터 월별 요약(stats) 누적 — 자재청구·자재소모가 생기거나 취소될 때 부릅니다.
 // 청구·소모 원본이 30일 정리나 이력 초기화로 지워져도 여기 쌓인 요약은 남습니다.
 import { ref, runTransaction, set as fbSet, remove as fbRemove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import { STATS_ROOT, groupKey, groupPath, userKey, ymd, normCategory, normProcess, LEDGER_ROOT, ledgerPath, REASONS } from "./stats-keys.js?v=20261201";
+import { STATS_ROOT, groupKey, groupPath, userKey, ymd, normCategory, normProcess, LEDGER_ROOT, ledgerPath, REASONS } from "./stats-keys.js?v=20261202";
 
 /**
  * e = { kind:'req'|'use', ts, process, pn, category, unit, qty, user }

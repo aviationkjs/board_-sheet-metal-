@@ -1,7 +1,7 @@
 // 6단계: 활동 로그(logs)와 남아 있는 청구로 과거 청구를 stats 에 한 번 복원합니다.
 // 소모는 예전 기록에 공정·구분이 없어서 복원하지 않습니다.
 import { ref, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import { STATS_ROOT, groupKey, groupPath, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261201";
+import { STATS_ROOT, groupKey, groupPath, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261202";
 
 /**
  * logs: logs 노드 값, items: materialRequests/items 값
