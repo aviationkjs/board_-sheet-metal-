@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="icon" href="assets/icon-192.png">
     <script src="pwa.js?v=20261124" defer></script>
-    <title>자재 분석 테스트 데이터 - 성능기골 스티커 보드</title>
+    <title>자재 분석 데이터 관리 - 성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261116">
     <link rel="stylesheet" href="header.css?v=20261116">
     <link rel="stylesheet" href="pages.css?v=20261116">
@@ -38,7 +38,7 @@
 <body>
     <header>
         <a href="admin.html" class="back-btn">← 회원 관리</a>
-        <h1 class="page-title">자재 분석 테스트 데이터</h1>
+        <h1 class="page-title">자재 분석 데이터 관리</h1>
         <div></div>
     </header>
 
@@ -60,7 +60,21 @@
             </div>
         </div>
 
-        <h2>넣을 자료 미리보기 — 월별</h2>
+        <h2>과거 청구 복원 (실데이터, 한 번만)</h2>
+        <div class="hint">
+            오늘 전에 들어온 청구는 분석 요약(<strong>stats</strong>)에 없습니다. 활동 로그와 남아 있는 청구로 한 번 채웁니다.
+            취소·삭제한 청구는 빼고, 30일 정리로 지운 청구는 넣습니다. 남아 있는 청구는 수정된 최신 값을 씁니다.<br>
+            <strong>소모</strong>는 예전 기록에 공정·구분이 없어 복원하지 않습니다 (오늘부터 쌓임).
+        </div>
+        <div class="card">
+            <div class="status-line" id="bfStatus"><span class="muted">확인 중...</span></div>
+            <div class="status-sub" id="bfSub"></div>
+            <div class="actions">
+                <button class="btn btn-primary" id="bfBtn" disabled>과거 청구 복원</button>
+            </div>
+        </div>
+
+        <h2>넣을 테스트 자료 미리보기 — 월별</h2>
         <div class="hint" id="previewHint"></div>
         <div class="table-wrapper" style="margin-bottom: var(--spacing-6);">
             <table>
@@ -82,9 +96,11 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { authReady } from "./auth-ready.js?v=20261130";
-        import { getDatabase, ref, get, set, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+        import { getDatabase, ref, get, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261201";
         import { PLAN, makeEvents, buildStats, summarize } from "./stats-test-gen.js?v=20261201";
+        import { STATS_ROOT, STATS_VERSION } from "./stats-keys.js?v=20261201";
+        import { planBackfill, applyEvents } from "./stats-backfill.js?v=20261201";
 
         const currentUser = localStorage.getItem('username');
         if (currentUser !== 'admin') {
@@ -181,7 +197,55 @@
             loadStatus();
         };
 
+        /* ---------- 과거 청구 복원 ---------- */
+        let bfPlan = null;
+        async function loadBackfill() {
+            $('bfBtn').disabled = true;
+            try {
+                const [infoS, logsS, itemsS] = await Promise.all([
+                    get(ref(db, STATS_ROOT + '/info')), get(ref(db, 'logs')), get(ref(db, 'materialRequests/items'))]);
+                const info = infoS.val();
+                if (info && info.createdAt) {
+                    $('bfStatus').innerHTML = `<span class="badge badge-success">복원 완료</span><span>묶음 ${info.groups || 0}개</span>`;
+                    $('bfSub').textContent = `${info.createdBy} · ${fmt(info.createdAt)} — 다시 하면 두 번 더해지므로 막아 두었습니다.`;
+                    return;
+                }
+                bfPlan = planBackfill(logsS.val(), itemsS.val());
+                const months = Object.entries(bfPlan.byMonth).sort().map(([m, n]) => `${m} ${n}건`).join(' · ');
+                const sk = bfPlan.skipped;
+                $('bfStatus').innerHTML = bfPlan.events.length
+                    ? `<span class="badge badge-info">복원할 청구 ${bfPlan.events.length}건</span>`
+                    : `<span class="badge">복원할 청구 없음</span>`;
+                $('bfSub').textContent = `${months || '-'} | 이미 반영 ${sk.already} · 취소·삭제 ${sk.cancelled} · 공정/PN/수량 빠짐 ${sk.noProcess}`;
+                $('bfBtn').disabled = !bfPlan.events.length;
+            } catch (e) {
+                console.error(e);
+                $('bfStatus').innerHTML = `<span class="badge badge-error">확인 실패</span>`;
+                $('bfSub').textContent = e.message;
+            }
+        }
+        $('bfBtn').onclick = async () => {
+            if (!bfPlan || !bfPlan.events.length) return;
+            if (!confirm(`과거 청구 ${bfPlan.events.length}건을 실데이터 요약(stats)에 더할까요?\n한 번만 할 수 있습니다.`)) return;
+            $('bfBtn').disabled = true;
+            try {
+                const n = await applyEvents(db, bfPlan.events, (i, t) => { $('bfSub').textContent = `더하는 중... ${i} / ${t}`; });
+                const patch = {};
+                bfPlan.markIds.forEach(id => { patch[id + '/statsAt'] = Date.now(); });
+                if (bfPlan.markIds.length) await update(ref(db, 'materialRequests/items'), patch);
+                const now = Date.now();
+                await set(ref(db, STATS_ROOT + '/info'), { createdBy: currentUser, createdAt: now, updatedAt: now, version: STATS_VERSION, groups: n });
+                await recordLog('STATS_BACKFILL', { events: bfPlan.events.length, groups: n, ...bfPlan.skipped });
+                alert(`복원했습니다. (청구 ${bfPlan.events.length}건 · 묶음 ${n}개)`);
+            } catch (e) {
+                console.error(e);
+                alert('복원 실패: ' + e.message + '\n일부만 더해졌을 수 있습니다. 화면을 캡처해 알려 주세요.');
+            }
+            loadBackfill();
+        };
+
         loadStatus();
+        loadBackfill();
     </script>
 </body>
 </html>
