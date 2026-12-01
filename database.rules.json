@@ -6,7 +6,8 @@
         ".write": true,
         "createdAt": { ".validate": "newData.isNumber()" },
         "lastLogin": { ".validate": "newData.isNumber()" },
-        "hasPin":    { ".validate": "newData.isBoolean()" }
+        "hasPin":    { ".validate": "newData.isBoolean()" },
+        "team":      { ".validate": "newData.val() === '성능' || newData.val() === '수명'" }
       }
     },
     "secrets": {
@@ -113,6 +114,7 @@
           "updatedAt": { ".validate": "newData.isNumber()" },
           "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
           "handledAt": { ".validate": "newData.isNumber()" },
+          "statsAt":   { ".validate": "newData.isNumber()" },
           "$other":    { ".validate": false }
         }
       }

@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="header.css?v=20261116">
     <link rel="stylesheet" href="pages.css?v=20261116">
     <style>
-        table { min-width: 640px; }
+        table { min-width: 720px; }
         td .btn { margin-right: var(--spacing-1); }
         .role-btn.role-on {
             background: var(--color-accent);
@@ -44,6 +44,7 @@
             <strong>부관리자</strong>: 영역별로 <strong>딱 한 명</strong> 지정됩니다. 켜면 기존 담당자는 자동 해제됩니다.
             사역표 담당은 사역표 페이지의 관리(인원 추가/삭제/순번 지정)를, 자재소모 담당은 자재소모 관리를 할 수 있습니다.<br>
             <strong>PIN 초기화</strong>: 해당 사용자의 PIN을 지웁니다. 사용자는 같은 아이디로 다시 접속해 새 PIN을 설정합니다. (기록 유지)<br>
+            <strong>소속</strong>: 성능/수명. 자재소모 화면에서 구분의 기본값이 되고, 자재 분석에서 사람을 나누는 데 씁니다.<br>
             <strong>계정 삭제</strong>: 사용자 계정을 완전히 제거합니다. 같은 아이디로 새로 가입할 수 있습니다.<br>
             ※ PIN 분실 시 이 화면에서 초기화해 주세요. (비밀번호 찾기 기능은 없습니다)
         </div>
@@ -114,7 +115,7 @@
             ids.sort((a, b) => (users[b].lastLogin || 0) - (users[a].lastLogin || 0));
 
             let html = `<table><thead><tr>
-                <th>아이디</th><th>PIN</th><th>생성일</th><th>최근 접속</th><th>부관리자</th><th>관리</th>
+                <th>아이디</th><th>소속</th><th>PIN</th><th>생성일</th><th>최근 접속</th><th>부관리자</th><th>관리</th>
             </tr></thead><tbody>`;
             ids.forEach(id => {
                 const u = users[id] || {};
@@ -131,6 +132,9 @@
                        <button class="btn btn-sm role-btn ${u.requestAdmin===true?'role-on':''}" data-role="request" data-id="${safeId}" data-on="${u.requestAdmin===true}">자재청구</button>`;
                 html += `<tr>
                     <td><strong>${id}</strong></td>
+                    <td><select class="field team-sel" data-id="${safeId}" style="height:32px;font-size:var(--font-size-sm);padding:0 var(--spacing-2);">
+                        ${['', '성능', '수명'].map(t => `<option value="${t}" ${(u.team || '') === t ? 'selected' : ''}>${t || '—'}</option>`).join('')}
+                    </select></td>
                     <td>${badge}</td>
                     <td><span class="timestamp">${fmt(u.createdAt)}</span></td>
                     <td><span class="timestamp">${fmt(u.lastLogin)}</span></td>
@@ -150,6 +154,16 @@
                     const op = btn.getAttribute('data-op');
                     if (op === 'reset') resetPin(id);
                     else deleteUser(id);
+                });
+            });
+
+            container.querySelectorAll('select.team-sel').forEach(sel => {
+                sel.addEventListener('change', async () => {
+                    const id = sel.getAttribute('data-id'), team = sel.value;
+                    try {
+                        await update(ref(db, 'users/' + id), { team: team || null });
+                        await recordLog('USER_SET_TEAM', { target: id, team: team || null });
+                    } catch (e) { console.error('소속 변경 오류:', e); alert('소속 변경 실패: ' + e.message); load(); }
                 });
             });
 
