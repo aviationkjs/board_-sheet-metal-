@@ -3,6 +3,9 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-01 — 자재 분석(대시보드)용 `stats`·`stats_test` 경로를 추가했습니다.** 실데이터 월별 요약은 `stats`, 테스트 자료는 `stats_test`(통째로 넣고 통째로 지움).
+> 지금 게시된 규칙이 A안이면 A안을, `auth != null` 규칙(`docs/database.rules.auth.json`)을 게시했다면 그 파일 전체를 다시 붙여넣고 게시하세요.
+
 > **2026-11-30 — 로그인한 앱만 읽고 쓰기(`auth != null`) 준비 완료.** 모든 페이지가 DB 를 쓰기 전에 Firebase 익명 로그인을 합니다(`auth-ready.js`).
 > 저녁 게시 순서: ① 콘솔 **Authentication → Sign-in method → 익명(Anonymous) 사용 설정** → ② 앱을 한 번 열어 **Authentication → Users** 에 익명 사용자가 생기는지 확인
 > → ③ `docs/database.rules.auth.json` 전체를 규칙에 붙여넣고 게시 → ④ 문제가 생기면 `database.rules.json`(지금 규칙)을 다시 게시해 되돌림.
@@ -106,7 +109,128 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
     "duty":                { ".read": true, ".write": true },
     "logs":                { ".read": true, ".write": true },
     "materialConsumption": { ".read": true, ".write": true },
-    "fighterjet_scores":   { ".read": true, ".write": true },
+    "materialRequests": {
+      ".read": true,
+      "pnPrefixes": {
+        ".write": true,
+        "$g": {
+          "name":  { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "codes": {
+            "$i": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9][A-Z0-9-]{0,19}$/)" }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "items": {
+        ".indexOn": ["status", "createdAt", "handledAt"],
+        "$id": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['no', 'process', 'pn', 'qty', 'status', 'requester', 'createdAt'])",
+          "no":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "category":  { ".validate": "newData.val() === '성능' || newData.val() === '수명'" },
+          "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "pn":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "qty":       { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "unit":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "status":    { ".validate": "newData.val() === 'pending' || newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+          "note":      { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "requester": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "createdBy": { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+          "createdAt": { ".validate": "newData.isNumber()" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "handledAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": false }
+        }
+      }
+    },
+    "stats": {
+      ".read": true,
+      "monthly": {
+        "$ym": {
+          ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+          "$kind": {
+            ".validate": "$kind === 'req' || $kind === 'use'",
+            "$key": {
+              ".write": true,
+              ".validate": "newData.hasChildren(['process', 'pn', 'category', 'count', 'qty'])",
+              "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+              "pn":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+              "category":  { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === '미분류'" },
+              "unit":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "count":     { ".validate": "newData.isNumber() && newData.val() >= 0" },
+              "qty":       { ".validate": "newData.isNumber() && newData.val() >= 0" },
+              "days": {
+                "$d": { ".validate": "$d.matches(/^(0[1-9]|[12][0-9]|3[01])$/) && newData.isNumber() && newData.val() >= 0" }
+              },
+              "users": {
+                "$u": {
+                  ".validate": "$u.length <= 40 && newData.hasChildren(['count', 'qty'])",
+                  "count":  { ".validate": "newData.isNumber() && newData.val() >= 0" },
+                  "qty":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+                  "$other": { ".validate": false }
+                }
+              },
+              "updatedAt": { ".validate": "newData.isNumber()" },
+              "$other":    { ".validate": false }
+            }
+          }
+        }
+      },
+      "info": {
+        ".write": true,
+        "createdBy": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "version":   { ".validate": "newData.isNumber()" },
+        "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "$other":    { ".validate": false }
+      },
+      "$other": { ".validate": false }
+    },
+    "stats_test": {
+      ".read": true,
+      ".write": true,
+      "monthly": {
+        "$ym": {
+          ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+          "$kind": {
+            ".validate": "$kind === 'req' || $kind === 'use'",
+            "$key": {
+              ".validate": "newData.hasChildren(['process', 'pn', 'category', 'count', 'qty'])",
+              "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+              "pn":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+              "category":  { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === '미분류'" },
+              "unit":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "count":     { ".validate": "newData.isNumber() && newData.val() >= 0" },
+              "qty":       { ".validate": "newData.isNumber() && newData.val() >= 0" },
+              "days": {
+                "$d": { ".validate": "$d.matches(/^(0[1-9]|[12][0-9]|3[01])$/) && newData.isNumber() && newData.val() >= 0" }
+              },
+              "users": {
+                "$u": {
+                  ".validate": "$u.length <= 40 && newData.hasChildren(['count', 'qty'])",
+                  "count":  { ".validate": "newData.isNumber() && newData.val() >= 0" },
+                  "qty":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+                  "$other": { ".validate": false }
+                }
+              },
+              "updatedAt": { ".validate": "newData.isNumber()" },
+              "$other":    { ".validate": false }
+            }
+          }
+        }
+      },
+      "info": {
+        "createdBy": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "version":   { ".validate": "newData.isNumber()" },
+        "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "$other":    { ".validate": false }
+      },
+      "$other": { ".validate": false }
+    },
     "takryu_scores": {
       ".read": true,
       "$key": {
