@@ -3,6 +3,8 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-01 (3) — 자재 분석 7~12단계.** `ledger`(원장), `analyticsConfig`(넘버→기체 규칙), `stats_test/ledger`·`stats_test/items`, 청구 `reason` 추가. **머지 전에 먼저 게시**하세요 (추가만 해서 지금 앱에는 영향 없음).
+
 > **2026-12-01 (2) — 자재 분석 실데이터 연결.** 자재청구에 `statsAt`, 회원에 `team`(성능/수명) 칸이 생겼습니다. **다시 게시하지 않으면 새 청구 저장이 거부됩니다.**
 
 > **2026-12-01 — 자재 분석(대시보드)용 `stats`·`stats_test` 경로를 추가했습니다.** 실데이터 월별 요약은 `stats`, 테스트 자료는 `stats_test`(통째로 넣고 통째로 지움).
@@ -144,6 +146,7 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
           "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
           "handledAt": { ".validate": "newData.isNumber()" },
           "statsAt":   { ".validate": "newData.isNumber()" },
+          "reason":    { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험'" },
           "$other":    { ".validate": false }
         }
       }
@@ -233,7 +236,75 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
         "$other":    { ".validate": false }
       },
+      "ledger": {
+        "$ym": {
+          ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+          "$id": {
+            ".validate": "newData.hasChildren(['k', 'ts', 'process', 'pn', 'qty'])",
+            "k":       { ".validate": "newData.val() === 'req' || newData.val() === 'use'" },
+            "ts":      { ".validate": "newData.isNumber()" },
+            "no":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "process": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+            "pn":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "cat":     { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+            "unit":    { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "qty":     { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "user":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "reason":  { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험' || newData.val() === ''" },
+            "hAt":     { ".validate": "newData.isNumber()" },
+            "res":     { ".validate": "newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+            "$other":  { ".validate": false }
+          }
+        }
+      },
+      "items": {
+        "$id": {
+          "partNo":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "stockNo":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "qty":      { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "unit":     { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "minQty":   { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "leadDays": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 365" },
+          "$other":   { ".validate": false }
+        }
+      },
       "$other": { ".validate": false }
+    },
+    "ledger": {
+      ".read": true,
+      "$ym": {
+        ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+        "$id": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['k', 'ts', 'process', 'pn', 'qty'])",
+          "k":       { ".validate": "newData.val() === 'req' || newData.val() === 'use'" },
+          "ts":      { ".validate": "newData.isNumber()" },
+          "no":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "process": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "pn":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "cat":     { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+          "unit":    { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "qty":     { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "user":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "reason":  { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험' || newData.val() === ''" },
+          "hAt":     { ".validate": "newData.isNumber()" },
+          "res":     { ".validate": "newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+          "$other":  { ".validate": false }
+        }
+      }
+    },
+    "analyticsConfig": {
+      ".read": true,
+      ".write": true,
+      "acMode":  { ".validate": "newData.val() === 'sep' || newData.val() === 'prefix' || newData.val() === 'map'" },
+      "acSep":   { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 3" },
+      "acLen":   { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
+      "map": {
+        "$no": { ".validate": "newData.isString() && newData.val().length <= 20" }
+      },
+      "ledgerBackfillAt": { ".validate": "newData.isNumber()" },
+      "updatedAt": { ".validate": "newData.isNumber()" },
+      "$other":  { ".validate": false }
     },
     "takryu_scores": {
       ".read": true,
