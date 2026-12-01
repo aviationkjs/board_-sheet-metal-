@@ -157,12 +157,12 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-        import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202";
-        import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202";
-        import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261202";
-        import { morph } from "./analytics-motion.js?v=20261202";
-        import { buildInsights, pickInsights, AREA } from "./analytics-insight.js?v=20261202";
-        import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202";
+        import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202b";
+        import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202b";
+        import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261202b";
+        import { morph } from "./analytics-motion.js?v=20261202b";
+        import { buildInsights, pickInsights } from "./analytics-insight.js?v=20261202b";
+        import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -491,23 +491,22 @@
                 pendingReq: isTest ? ctx.allRows.filter(r => r.k === 'req' && !r.hAt).map(r => ({ ts: r.ts, no: r.no, pn: r.pn })) : extra.pendingReq,
                 pendingUse: isTest ? [] : extra.pendingUse, statsTotal, cyc: cycles(statsRows), now: Date.now() });
             if (!list.length) return `<div class="card"><div class="empty">문장을 만들 자료가 없습니다.</div></div>`;
-            const p = pickInsights(list, Number(extra.insCfg.show) || undefined);
-            const cnt = g => list.filter(o => o.grade === g).length;
+            const p = pickInsights(list, Number(extra.insCfg.perGrade) || undefined);
             const row = o => `<div class="ins-row" data-k="ins-${esc(o.id)}-${esc(o.target)}"><span class="ins-chip g-${o.grade}">${o.grade}</span>
                 <span>${esc(o.text)}${o.who === 'self' ? ' <span class="ins-me">(나만 보임)</span>' : o.who === 'priv' ? ' <span class="ins-me">(담당자만 보임)</span>' : ''}</span>
                 ${o.go ? `<button class="ins-go" data-go='${esc(JSON.stringify(o.go))}'>근거 →</button>` : '<span></span>'}</div>`;
             const s1 = p.pinned.find(o => o.id === 'S1');
+            const G = p.byGrade;
             let html = `<div class="ins" data-k="ins-top">
-                <div class="ins-head"><h2>먼저 볼 것</h2><span class="sub">${esc(ctx.range || '')} · 규칙 기반 · 주의 ${cnt('주의')} · 참고 ${cnt('참고')} · 좋음 ${cnt('좋음')}</span></div>
+                <div class="ins-head"><h2>요약</h2><span class="sub">${esc(ctx.range || '')} · 규칙 기반 · 주의 ${G['주의'].total} · 참고 ${G['참고'].total} · 좋음 ${G['좋음'].total} · 정보 ${G['정보'].total}</span></div>
                 ${isTest ? `<div class="ins-test">테스트 데이터${testInfo && testInfo.set ? ` · 세트 ${testInfo.set} '${esc(testInfo.setName || '')}'` : ''} — 실제 수치가 아니에요.</div>` : ''}
                 ${s1 ? `<div class="ins-sum">${esc(s1.text)}</div>` : ''}
-                ${p.warn ? '' : '<div class="ins-sum">지금 급한 것은 없어요.</div>'}
-                ${p.top.map(row).join('')}${p.good ? row(p.good) : ''}</div>`;
-            for (const [a, label] of Object.entries(AREA)) {
-                const l = list.filter(o => o.area === a && o.id !== 'S1' && o.id !== 'D11');
+                ${p.warn ? '' : '<div class="ins-sum">지금 급한 것은 없어요.</div>'}</div>`;
+            const title = { 주의: '주의 — 지금 확인할 것', 참고: '참고 — 알아 두면 좋은 것', 좋음: '좋음 — 잘 되고 있는 것', 정보: '정보 — 현황' };
+            for (const g of ['주의', '참고', '좋음', '정보']) {
+                const { list: l, total } = G[g];
                 if (!l.length) continue;
-                const w = l.filter(o => o.grade === '주의').length;
-                html += `<div class="card" id="ins-${a}" data-k="ins-area-${a}"><h2>${label} <span class="muted">${l.length}${w ? ` · 주의 ${w}` : ''}</span></h2>${l.map(row).join('')}</div>`;
+                html += `<div class="card" id="ins-${g}" data-k="ins-g-${g}"><h2>${title[g]} <span class="muted">${l.length}${total > l.length ? ` / ${total}` : ''}</span></h2>${l.map(row).join('')}</div>`;
             }
             return html;
         }
