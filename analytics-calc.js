@@ -97,3 +97,71 @@ export const catCount = (rows, months) => {
   for (const r of rows) if (set.has(r.ym)) c[r.category] = (c[r.category] || 0) + r.count;
   return c;
 };
+
+// 사람 한 명의 값: 묶음 안 users[이름] 의 count / qty (단위가 다르면 0)
+function userValue(r, u, metric) {
+  if (metric === "count") return Number(u.count) || 0;
+  return (r.unit || "단위없음") === metric.slice(4) ? Number(u.qty) || 0 : 0;
+}
+
+// E·F. 구분 하나(성능/수명)의 사람별 청구·소모
+export function byUser(rows, months, metric, cat) {
+  const set = new Set(months), m = new Map();
+  for (const r of rows) {
+    if (!set.has(r.ym) || r.category !== cat) continue;
+    for (const [name, u] of Object.entries(r.users || {})) {
+      const v = userValue(r, u, metric);
+      if (!v) continue;
+      const o = m.get(name) ?? { name, req: 0, use: 0 };
+      o[r.kind] += v;
+      m.set(name, o);
+    }
+  }
+  return [...m.values()].sort((a, b) => (b.use + b.req) - (a.use + a.req) || a.name.localeCompare(b.name));
+}
+
+// G. 공정별 성능·수명·미분류 몫 (청구+소모 합)
+export function catByProcess(rows, months, metric) {
+  const set = new Set(months), m = new Map();
+  for (const r of rows) {
+    if (!set.has(r.ym)) continue;
+    const v = valueOf(r, metric);
+    if (!v) continue;
+    const o = m.get(r.process) ?? { process: r.process, 성능: 0, 수명: 0, 미분류: 0 };
+    o[r.category] = (o[r.category] || 0) + v;
+    m.set(r.process, o);
+  }
+  return [...m.values()].sort((a, b) => a.process.localeCompare(b.process));
+}
+
+// H. 한 사람의 공정·PN·구분별 내역
+export function personDetail(rows, months, metric, name) {
+  const set = new Set(months), m = new Map();
+  for (const r of rows) {
+    if (!set.has(r.ym)) continue;
+    const u = r.users && r.users[name];
+    if (!u) continue;
+    const v = userValue(r, u, metric);
+    if (!v) continue;
+    const id = `${r.process}|${r.pn}|${r.category}`;
+    const o = m.get(id) ?? { process: r.process, pn: r.pn, category: r.category, req: 0, use: 0 };
+    o[r.kind] += v;
+    m.set(id, o);
+  }
+  return [...m.values()].sort((a, b) => (b.req + b.use) - (a.req + a.use));
+}
+
+// 데이터 품질: 미분류가 있는 공정, 단위가 섞인 공정·PN
+export function quality(rows, months) {
+  const set = new Set(months), unc = new Map(), units = new Map();
+  for (const r of rows) {
+    if (!set.has(r.ym)) continue;
+    if (r.category === "미분류") unc.set(r.process, (unc.get(r.process) || 0) + r.count);
+    const k = `${r.process} · ${r.pn}`;
+    (units.get(k) ?? units.set(k, new Set()).get(k)).add(r.unit || "단위없음");
+  }
+  return {
+    unclassified: [...unc.entries()].sort().map(([process, count]) => ({ process, count })),
+    mixedUnits: [...units.entries()].filter(([, s]) => s.size > 1).map(([k, s]) => ({ key: k, units: [...s] })),
+  };
+}

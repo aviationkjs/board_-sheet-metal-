@@ -113,7 +113,7 @@
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_ROOT, STATS_TEST_ROOT } from "./stats-keys.js?v=20261201";
-        import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ } from "./analytics-calc.js?v=20261201";
+        import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261201";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -135,7 +135,7 @@
         const ymLabel = ym => `${Number(ym.slice(5))}월`;
 
         // 상태 (기간은 기기에 기억)
-        const st = { src: null, n: 3, cat: '', metric: '', proc: '' };
+        const st = { src: null, n: 3, cat: '', metric: '', proc: '', person: '' };
         try { const n = Number(localStorage.getItem('analytics.n')); if ([0, 1, 3, 6].includes(n)) st.n = n; } catch (e) {}
         let data = { stats: null, stats_test: null };
 
@@ -241,6 +241,55 @@
             return `<div class="table-wrapper" style="box-shadow:none"><table><thead><tr><th>공정</th><th>PN</th><th class="num">다음 예상</th><th>상태</th><th class="num">평균 주기</th><th class="num">마지막 청구</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         }
 
+        /* E·F. 사람별 (성능 / 수명 패널, 같은 눈금) — 이름을 누르면 H 내역 */
+        function chartPeople(list, max, unitLabel, W, cat) {
+            if (!list.length) return `<div class="empty">${cat} 기록이 없습니다.</div>`;
+            const bh = 10, rowH = 50, R = 44;
+            const X = v => (W - R) * v / Math.max(max, 1);
+            let s = `<svg viewBox="0 0 ${W} ${list.length * rowH}" role="img" aria-label="${cat} 사람별 청구와 소모">`;
+            list.forEach((o, i) => {
+                const y = i * rowH, on = st.person === o.name;
+                s += `<g class="person" data-name="${esc(o.name)}" style="cursor:pointer">`;
+                s += `<rect x="-4" y="${y}" width="${W + 8}" height="${rowH - 4}" rx="6" fill="${on ? 'var(--color-accent-muted)' : 'transparent'}"/>`;
+                s += T(0, y + 15, o.name, { size: 14, weight: 600, fill: on ? 'var(--color-text-accent)' : C.ink });
+                s += T(W, y + 15, `청구 ${nf(o.req)} · 소모 ${nf(o.use)}`, { size: 12, anchor: 'end', fill: C.quiet });
+                const b1 = y + 22, b2 = b1 + bh + 3;
+                s += `<rect x="0" y="${b1}" width="${Math.max(X(o.req), 1)}" height="${bh}" rx="3" fill="${C.req}"><title>${esc(o.name)} 청구 ${nf(o.req)}${unitLabel}</title></rect>`;
+                s += `<rect x="0" y="${b2}" width="${Math.max(X(o.use), 1)}" height="${bh}" rx="3" fill="${C.use}"><title>${esc(o.name)} 소모 ${nf(o.use)}${unitLabel}</title></rect>`;
+                s += `</g>`;
+            });
+            return s + '</svg>';
+        }
+
+        /* G. 공정별 성능·수명 몫 — 100% 막대 */
+        const CAT_COLOR = { 성능: 'var(--color-accent)', 수명: 'var(--note-orange-line)', 미분류: 'var(--color-border-emphasized)' };
+        function chartG(list, W) {
+            if (!list.length) return '<div class="empty">자료가 없습니다.</div>';
+            const rowH = 42, bh = 16;
+            let s = `<svg viewBox="0 0 ${W} ${list.length * rowH}" role="img" aria-label="공정별 성능과 수명 비율">`;
+            list.forEach((o, i) => {
+                const y = i * rowH, tot = o.성능 + o.수명 + o.미분류 || 1;
+                s += T(0, y + 13, o.process + ' 공정', { size: 13, weight: 600 });
+                const parts = ['성능', '수명', '미분류'].filter(k => o[k] > 0).map(k => `${k} ${Math.round(o[k] / tot * 100)}%`).join(' · ');
+                s += T(W, y + 13, parts, { size: 12, anchor: 'end', fill: C.quiet });
+                let x = 0;
+                for (const k of ['성능', '수명', '미분류']) {
+                    if (!o[k]) continue;
+                    const w = W * o[k] / tot;
+                    s += `<rect x="${x}" y="${y + 20}" width="${Math.max(w - 1.5, 1)}" height="${bh}" rx="3" fill="${CAT_COLOR[k]}"><title>${esc(o.process)} ${k} ${nf(o[k])} (${Math.round(o[k] / tot * 100)}%)</title></rect>`;
+                    x += w;
+                }
+            });
+            return s + '</svg>';
+        }
+
+        /* H. 한 사람 내역 */
+        function tableH(list, unitLabel) {
+            if (!list.length) return '<div class="note">이 조건에서는 기록이 없습니다.</div>';
+            const rows = list.map(o => `<tr><td>${esc(o.process)}</td><td>${esc(o.pn)}</td><td>${o.category === '미분류' ? '<span class="badge badge-warning">미분류</span>' : esc(o.category)}</td><td class="num">${nf(o.req)}</td><td class="num">${nf(o.use)}</td></tr>`).join('');
+            return `<div class="table-wrapper" style="box-shadow:none"><table style="min-width:0"><thead><tr><th>공정</th><th>PN</th><th>구분</th><th class="num">청구${unitLabel === '건' ? '(건)' : ''}</th><th class="num">소모${unitLabel === '건' ? '(건)' : ''}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
+
         /* ---------- 그리기 ---------- */
         function render() {
             const rows = data[st.src] || [];
@@ -276,6 +325,21 @@
             if (st.proc && !procs.includes(st.proc)) st.proc = '';
             const B = trend(rows, all, st.metric, st.cat, st.proc);
             const catLabel = st.cat ? ` · ${st.cat}` : '';
+            const E = byUser(rows, months, st.metric, '성능'), F = byUser(rows, months, st.metric, '수명');
+            const pMax = Math.max(0, ...[...E, ...F].flatMap(o => [o.req, o.use]));
+            const showE = !st.cat || st.cat === '성능', showF = !st.cat || st.cat === '수명';
+            const people = new Set([...E, ...F].map(o => o.name));
+            if (st.person && !people.has(st.person)) st.person = '';
+            const G = catByProcess(rows, months, st.metric);
+            const Q = quality(rows, months);
+            const H = st.person ? personDetail(rows, months, st.metric, st.person) : [];
+            const panel = (cat, list) => `
+                <div class="card">
+                    <h2>${cat === '성능' ? 'E' : 'F'}. ${cat} — 사람별</h2>
+                    <div class="sub">${range} · 두 패널은 같은 눈금 · 이름을 누르면 아래에 내역</div>
+                    <div class="legend"><span><i class="sw-req"></i>청구</span><span><i class="sw-use"></i>소모</span></div>
+                    ${chartPeople(list, pMax, unitLabel, W, cat)}
+                </div>`;
 
             $('body').innerHTML = `
                 <div class="kpis">
@@ -315,9 +379,40 @@
                     <h2>D. 다음 청구 예상일</h2>
                     <div class="sub">마지막 청구일 + 평균 주기 · 예상일이 지났는데 청구가 없으면 빨간색</div>
                     ${tableD(cyc.ok)}
+                </div>
+
+                ${showE ? panel('성능', E) : ''}
+                ${showF ? panel('수명', F) : ''}
+                ${st.person ? `<div class="card" id="personCard">
+                    <h2>H. ${esc(st.person)} 내역</h2>
+                    <div class="sub">${range} · 성능·수명 모두 · 이름을 다시 누르면 닫힘</div>
+                    ${tableH(H, unitLabel)}
+                </div>` : ''}
+                ${st.cat === '미분류' ? `<div class="card"><div class="empty">미분류 기록은 사람별 성능/수명 패널에 들어가지 않습니다. 위 그래프와 아래 '데이터 품질'을 보세요.</div></div>` : ''}
+
+                <div class="card">
+                    <h2>G. 공정별 성능 · 수명 비율</h2>
+                    <div class="sub">${range} · 청구+소모 합 기준</div>
+                    <div class="legend"><span><i style="background:var(--color-accent)"></i>성능</span><span><i style="background:var(--note-orange-line)"></i>수명</span><span><i class="sw-req"></i>미분류</span></div>
+                    ${chartG(G, W)}
+                </div>
+
+                <div class="card">
+                    <h2>데이터 품질</h2>
+                    <div class="sub">${range} · 그래프가 틀어질 수 있는 기록</div>
+                    <ul style="margin:0;padding-left:20px;font-size:var(--font-size-sm);line-height:24px">
+                        <li>미분류: ${Q.unclassified.length ? Q.unclassified.map(o => `${esc(o.process)} 공정 ${o.count}건`).join(', ') + ' — 구분(성능/수명)을 고르지 않은 기록입니다.' : '없음'}</li>
+                        <li>주기 데이터 부족: ${cyc.short.length ? cyc.short.map(o => `${esc(o.process)} · ${esc(o.pn)} (${o.n}회)`).join(', ') : '없음'}</li>
+                        <li>한 PN에 단위가 섞임: ${Q.mixedUnits.length ? Q.mixedUnits.map(o => `${esc(o.key)} (${o.units.map(esc).join('/')})`).join(', ') + ' — 수량 기준에서 단위별로 나뉘어 보입니다.' : '없음'}</li>
+                    </ul>
                 </div>`;
 
             document.querySelectorAll('#procChips button').forEach(b => b.onclick = () => { st.proc = b.dataset.p; render(); });
+            document.querySelectorAll('g.person').forEach(g => g.onclick = () => {
+                st.person = st.person === g.dataset.name ? '' : g.dataset.name;
+                const y = scrollY; render(); scrollTo(0, y);
+                const pc = $('personCard'); if (pc) pc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
         }
 
         let lastW = 0;
