@@ -42,6 +42,8 @@ export const PLAN = [
   { what: "기체 K107 · 공정 040", note: "다른 기체의 3배 → R 기체×공정 히트맵" },
   { what: "공정 060", note: "처리까지 오래 걸림(7~18일) → O 처리 소요일" },
   { what: "넘버 형식", note: "기체-공정 (예: K103-040) → 기체는 '-' 앞" },
+  { what: "입력 흔들림", note: "같은 PN 다른 표기·단위 섞임·공정 '40' → 데이터 품질 문장" },
+  { what: "품목 T-OLD-99", note: "90일 넘게 안 씀 → 안 쓰는 재고 문장" },
 ];
 
 function rng(seed) {                       // mulberry32
@@ -126,6 +128,12 @@ export function makeLedger() {
     if (i < 20) rows.push({ id: id(), k: "req", ts, no: `${ac}-${proc}`, process: proc, pn: p.pn, cat, unit: p.unit, qty, user, reason: "", hAt: ts + 2 * DAY, res: "FMS" });
     rows.push({ id: id(), k: "use", ts: ts + DAY, no: `${ac}-${proc}`, process: proc, pn: p.pn, cat, unit: p.unit, qty, user, reason: "정상" });
   }
+  // 데이터 품질 문장 확인용: PN 표기 흔들림(D5), 단위 섞임(D4), 낯선 공정 값(D6)
+  const mk = (ts, extra) => rows.push({ id: id(), k: "use", ts, no: "K105-020", process: "020", pn: "T-SEAL-01", cat: "수명", unit: "FT", qty: 3, user: "테스트I", reason: "정상", ...extra });
+  mk(Date.parse("2026-06-10T10:00:00+09:00"), { pn: "t-ms20470ad4-4", unit: "EA", qty: 15 });
+  mk(Date.parse("2026-07-15T10:00:00+09:00"), { pn: "T MS20470AD4 4", unit: "EA", qty: 12 });
+  mk(Date.parse("2026-08-20T10:00:00+09:00"), { unit: "M", qty: 2 });
+  mk(Date.parse("2026-09-03T10:00:00+09:00"), { process: "40", no: "K106-40", pn: "T-NUT-08", unit: "EA", qty: 6 });
   return rows.sort((a, b) => a.ts - b.ts);
 }
 
@@ -148,6 +156,8 @@ export function makeItems() {
     i3: { partNo: "T-NAS1097AD4-4", stockNo: "S-003", qty: 260,  unit: "EA", minQty: 200, leadDays: 14 },
     i4: { partNo: "T-CR3213-4-2",   stockNo: "S-004", qty: 700,  unit: "EA", minQty: 150, leadDays: 21 },
     i5: { partNo: "T-SEAL-01",      stockNo: "S-005", qty: 40,   unit: "FT", minQty: 30,  leadDays: 10 },
+    i6: { partNo: "T-OLD-99",       stockNo: "S-006", qty: 30,   unit: "EA" },                       // 안 쓰는 재고(M5)
+    i7: { partNo: "T-NUT-08",       stockNo: "S-007", qty: 80,   unit: "EA" },                       // 기준 없는 품목
   };
 }
 
