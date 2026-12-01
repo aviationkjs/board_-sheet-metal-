@@ -3,6 +3,8 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-01 (2) — 자재 분석 실데이터 연결.** 자재청구에 `statsAt`, 회원에 `team`(성능/수명) 칸이 생겼습니다. **다시 게시하지 않으면 새 청구 저장이 거부됩니다.**
+
 > **2026-12-01 — 자재 분석(대시보드)용 `stats`·`stats_test` 경로를 추가했습니다.** 실데이터 월별 요약은 `stats`, 테스트 자료는 `stats_test`(통째로 넣고 통째로 지움).
 > 지금 게시된 규칙이 A안이면 A안을, `auth != null` 규칙(`docs/database.rules.auth.json`)을 게시했다면 그 파일 전체를 다시 붙여넣고 게시하세요.
 
@@ -33,7 +35,8 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         ".write": true,
         "createdAt": { ".validate": "newData.isNumber()" },
         "lastLogin": { ".validate": "newData.isNumber()" },
-        "hasPin":    { ".validate": "newData.isBoolean()" }
+        "hasPin":    { ".validate": "newData.isBoolean()" },
+        "team":      { ".validate": "newData.val() === '성능' || newData.val() === '수명'" }
       }
     },
     "secrets": {
@@ -140,6 +143,7 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
           "updatedAt": { ".validate": "newData.isNumber()" },
           "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
           "handledAt": { ".validate": "newData.isNumber()" },
+          "statsAt":   { ".validate": "newData.isNumber()" },
           "$other":    { ".validate": false }
         }
       }

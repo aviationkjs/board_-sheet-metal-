@@ -127,6 +127,17 @@
   .field input:focus{box-shadow:var(--shadow-focus)}
   .hist h3{font-size:17px;font-weight:600;color:var(--text)}
   .hist-reset{border:none}
+
+  /* 내 작업(공정·구분) — 소모 기록에 함께 저장해 자재 분석에 씁니다 */
+  .work-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--panel);border-radius:10px;
+    box-shadow:var(--shadow-low);padding:10px 14px;margin-bottom:14px;font-size:13px}
+  .work-bar .lbl{color:var(--muted);font-size:12px}
+  .work-bar input{width:96px;background:var(--bg);border:1px solid var(--line-2);color:var(--text);padding:7px 10px;border-radius:8px;font-size:15px}
+  .work-bar .seg{display:inline-flex;background:var(--panel-2);border-radius:8px;padding:2px}
+  .work-bar .seg button{border:none;background:transparent;color:var(--muted);padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
+  .work-bar .seg button.on{background:var(--amber);color:var(--color-on-accent)}
+  .work-bar.need{outline:2px solid var(--danger-text)}
+  .work-tag{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 </style>
 </head>
 <body>
@@ -142,6 +153,13 @@
     <span class="count" id="count">0 항목</span>
     <span class="role-tag" id="roleTag" style="display:none;">담당자</span>
     <button class="btn-add" id="addBtn" style="display:none;">＋ 항목 추가</button>
+  </div>
+  <div class="work-bar" id="workBar">
+    <span class="lbl">내 작업</span>
+    <label class="lbl">공정 <input type="text" id="wProc" list="wProcList" maxlength="30" placeholder="예: 040" autocomplete="off"></label>
+    <datalist id="wProcList"></datalist>
+    <span class="seg" id="wCat"><button data-c="성능">성능</button><button data-c="수명">수명</button></span>
+    <span class="lbl">· [소모]를 누르면 이 공정·구분으로 기록됩니다</span>
   </div>
   <div class="legend">소모자: <b style="color:var(--amber-text)">[소모]</b> 1회=1개 누적 · 잘못 눌렀으면 취소(−1) · 담당자 <b style="color:var(--ok-text)">[확인·감산]</b> 시 전체수량 차감 · 저재고 기준 <b>≤ 3</b></div>
 
@@ -196,6 +214,7 @@ import { authReady } from "./auth-ready.js?v=20261130";
 import {
   getDatabase, ref, onValue, get, push, update, remove, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { addStat } from "./stats-write.js?v=20261201";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -219,10 +238,32 @@ if (!username) { window.location.replace("index.html"); }
 
 /* ---- 권한: 관리자 또는 자재소모 부관리자 ---- */
 let canManage = username === "admin";
+let myTeam = "";
 try {
   const meSnap = await get(ref(db, "users/" + username));
   if (meSnap.exists() && meSnap.val().materialAdmin === true) canManage = true;
+  if (meSnap.exists()) myTeam = meSnap.val().team || "";
 } catch (e) { /* users 읽기 실패 시 기본 권한 유지 */ }
+
+/* ---- 내 작업(공정·구분): 이 기기에 기억, 구분 기본값은 회원 소속 ---- */
+const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } };
+const lsSet = (k,v) => { try { localStorage.setItem(k, v); } catch(e){} };
+const work = { process: lsGet("mc.process"), category: lsGet("mc.category") || myTeam };
+function renderWork(){
+  document.getElementById("wProc").value = work.process;
+  document.querySelectorAll("#wCat button").forEach(b => b.classList.toggle("on", b.dataset.c === work.category));
+}
+document.getElementById("wProc").oninput = e => { work.process = e.target.value.trim(); lsSet("mc.process", work.process); document.getElementById("workBar").classList.remove("need"); };
+document.querySelectorAll("#wCat button").forEach(b => b.onclick = () => {
+  work.category = work.category === b.dataset.c ? "" : b.dataset.c; lsSet("mc.category", work.category); renderWork();
+});
+renderWork();
+// 공정 목록: 자재청구에 쓰인 공정 + 내가 쓴 공정
+get(ref(db, "materialRequests/items")).then(snap => {
+  const set = new Set(Object.values(snap.val() || {}).map(r => r && r.process).filter(Boolean));
+  if (work.process) set.add(work.process);
+  document.getElementById("wProcList").innerHTML = [...set].sort().map(v => `<option value="${esc(v)}">`).join("");
+}).catch(() => {});
 
 /* ---- 상태 ---- */
 let itemsData = {};
@@ -304,6 +345,7 @@ function render(){
         ? `<div class="mgr-pending">` + workers.map(([w,r])=>`
             <div class="mgr-req">
               <span class="w">${esc(w)}</span> <span class="n">×${Number(r.count)||0}</span>
+              <span class="work-tag">${r.process ? esc(r.process) + (r.category ? " · " + esc(r.category) : " · 구분 없음") : "공정 없음"}</span>
               <button class="mini ok" data-act="confirm" data-id="${it.id}" data-w="${esc(w)}">확인·감산</button>
               <button class="mini rej" data-act="reject" data-id="${it.id}" data-w="${esc(w)}">반려</button>
             </div>`).join("") + `</div>`
@@ -353,15 +395,24 @@ function renderHistory(){
 
 /* ---- 소모자 동작 ---- */
 async function consumeItem(id){
+  if(!work.process){
+    const bar = document.getElementById("workBar");
+    bar.classList.add("need"); bar.scrollIntoView({ behavior:"smooth", block:"center" });
+    document.getElementById("wProc").focus();
+    alert("위 '내 작업'에 공정을 먼저 적어 주세요. (자재 분석에 쓰입니다)");
+    return;
+  }
   try{
     await runTransaction(ref(db, `${MC}/requests/${id}/${username}`),
-      n => ({ count: ((n && n.count) || 0) + 1, updatedAt: Date.now() }));
+      n => ({ count: ((n && n.count) || 0) + 1, updatedAt: Date.now(),
+              firstAt: (n && n.firstAt) || Date.now(),
+              process: work.process, category: work.category || "" }));
   }catch(e){ console.error("소모 오류:", e); alert("소모 처리 실패: "+e.message); }
 }
 async function cancelItem(id){
   try{
     await runTransaction(ref(db, `${MC}/requests/${id}/${username}`),
-      n => { if(!n) return n; const c=(n.count||0)-1; return c>0 ? { count:c, updatedAt:Date.now() } : null; });
+      n => { if(!n) return n; const c=(n.count||0)-1; return c>0 ? { ...n, count:c, updatedAt:Date.now() } : null; });
   }catch(e){ console.error("취소 오류:", e); alert("취소 실패: "+e.message); }
 }
 
@@ -369,7 +420,8 @@ async function cancelItem(id){
 async function confirmConsume(id, worker){
   if(!canManage) return;
   const it = itemsData[id]; if(!it) return;
-  const c = Number(requestsData[id] && requestsData[id][worker] && requestsData[id][worker].count) || 0;
+  const rq = (requestsData[id] && requestsData[id][worker]) || {};
+  const c = Number(rq.count) || 0;
   if(!c){ return; }
   const stock = Number(it.qty)||0;
   let msg = `${worker}님의 '${it.stockNo}/${it.partNo}' 소모 ${c}개를 확인·감산할까요?\n현재고 ${stock} → ${Math.max(0, stock-c)}`;
@@ -383,8 +435,12 @@ async function confirmConsume(id, worker){
     });
     await remove(ref(db, `${MC}/requests/${id}/${worker}`));
     await push(ref(db, `${MC}/history`), {
-      itemId:id, stockNo:it.stockNo, partNo:it.partNo, worker, qty:c, approver:username, timestamp:Date.now()
+      itemId:id, stockNo:it.stockNo, partNo:it.partNo, worker, qty:c, approver:username, timestamp:Date.now(),
+      process: rq.process || "", category: rq.category || "", requestedAt: rq.firstAt || rq.updatedAt || null
     });
+    // 자재 분석 요약(stats)에 소모로 더함 — 공정이 없는 예전 대기 건은 건너뜀. 소모일 = 처음 누른 날
+    if (rq.process) await addStat(db, { kind:"use", ts: rq.firstAt || rq.updatedAt || Date.now(), process: rq.process,
+      pn: it.partNo, category: rq.category, unit: it.unit, qty: c, user: worker }, +1);
     await recordLog("MATERIAL_CONFIRM", { itemId:id, stockNo:it.stockNo, partNo:it.partNo, worker, qty:c });
   }catch(e){ console.error("확인·감산 오류:", e); alert("처리 실패: "+e.message); }
 }
