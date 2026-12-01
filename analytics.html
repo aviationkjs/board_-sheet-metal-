@@ -73,6 +73,25 @@
         .kpi b { display: block; font-size: 22px; line-height: 28px; font-variant-numeric: tabular-nums; }
         .kpi span { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
         .chart-text { font-family: var(--font-family); }
+        .tabbar { display: flex; margin-bottom: var(--spacing-3); }
+        .tabbar .seg { width: 100%; }
+        .tabbar .seg button { flex: 1; height: 36px; font-size: var(--font-size-base); }
+        #body.swap { animation: swapIn .35s ease; }
+        @keyframes swapIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { #body.swap { animation: none; } }
+        .chips button.hot { border-color: var(--color-error); color: var(--color-text-error); }
+        .chips button.hot.on { background: var(--color-error); color: #fff; }
+        .link-mini { border: none; background: none; color: var(--color-text-accent); font-size: var(--font-size-sm); cursor: pointer; padding: 0 4px; }
+        .alist { display: flex; flex-direction: column; gap: 6px; }
+        .arow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; text-align: left;
+            border: 1px solid var(--color-border); background: var(--color-background-surface); color: var(--color-text-primary);
+            border-radius: var(--radius-element); padding: 6px 10px; font-size: var(--font-size-sm); cursor: pointer; }
+        .arow:hover { background: var(--color-hover); }
+        .arow .alabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .arow small { color: var(--color-text-secondary); }
+        .muted { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+        .card { transition: box-shadow .2s; }
+        table.nowrap td, table.nowrap th { white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -84,6 +103,11 @@
     <div class="test-banner" id="testBanner">테스트 데이터 표시 중 — 실제 청구·소모 수치가 아닙니다</div>
 
     <div class="container">
+        <div class="tabbar"><div class="seg" id="tabSeg">
+            <button data-tab="basic">기본</button>
+            <button data-tab="cross">공정 × 사람</button>
+            <button data-tab="ac">기체별</button>
+        </div></div>
         <div class="filters">
             <div class="seg" id="srcSeg">
                 <button data-src="stats">실데이터</button>
@@ -112,7 +136,10 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-        import { STATS_ROOT, STATS_TEST_ROOT } from "./stats-keys.js?v=20261201";
+        import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261201";
+        import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261201";
+        import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261201";
+        import { morph } from "./analytics-motion.js?v=20261201";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261201";
 
         const firebaseConfig = {
@@ -135,9 +162,15 @@
         const ymLabel = ym => `${Number(ym.slice(5))}월`;
 
         // 상태 (기간은 기기에 기억)
-        const st = { src: null, n: 3, cat: '', metric: '', proc: '', person: '' };
+        const st = { src: null, n: 3, cat: '', metric: '', proc: '', person: '', tab: 'basic', sel: {} };
         try { const n = Number(localStorage.getItem('analytics.n')); if ([0, 1, 3, 6].includes(n)) st.n = n; } catch (e) {}
+        try { const t = localStorage.getItem('analytics.tab'); if (['basic', 'cross', 'ac'].includes(t)) st.tab = t; } catch (e) {}
         let data = { stats: null, stats_test: null };
+        let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} };
+        // 이름 공개: admin · 자재소모 담당 · 자재청구 담당만 실명, 나머지는 '작업자 n'
+        const me = localStorage.getItem('username') || '';
+        let canSee = me === 'admin';
+        try { const u = (await get(ref(db, 'users/' + me))).val() || {}; if (u.materialAdmin === true || u.requestAdmin === true) canSee = true; } catch (e) {}
 
         async function load(root) {
             const snap = await get(ref(db, root + '/monthly'));
@@ -145,6 +178,7 @@
         }
 
         /* ---------- 공통 SVG ---------- */
+        let NAME = n => n;
         const C = {
             req: 'var(--color-border-emphasized)', use: 'var(--color-accent)',
             ink: 'var(--color-text-primary)', quiet: 'var(--color-text-secondary)',
@@ -251,11 +285,11 @@
                 const y = i * rowH, on = st.person === o.name;
                 s += `<g class="person" data-name="${esc(o.name)}" style="cursor:pointer">`;
                 s += `<rect x="-4" y="${y}" width="${W + 8}" height="${rowH - 4}" rx="6" fill="${on ? 'var(--color-accent-muted)' : 'transparent'}"/>`;
-                s += T(0, y + 15, o.name, { size: 14, weight: 600, fill: on ? 'var(--color-text-accent)' : C.ink });
+                s += T(0, y + 15, NAME(o.name), { size: 14, weight: 600, fill: on ? 'var(--color-text-accent)' : C.ink });
                 s += T(W, y + 15, `청구 ${nf(o.req)} · 소모 ${nf(o.use)}`, { size: 12, anchor: 'end', fill: C.quiet });
                 const b1 = y + 22, b2 = b1 + bh + 3;
-                s += `<rect x="0" y="${b1}" width="${Math.max(X(o.req), 1)}" height="${bh}" rx="3" fill="${C.req}"><title>${esc(o.name)} 청구 ${nf(o.req)}${unitLabel}</title></rect>`;
-                s += `<rect x="0" y="${b2}" width="${Math.max(X(o.use), 1)}" height="${bh}" rx="3" fill="${C.use}"><title>${esc(o.name)} 소모 ${nf(o.use)}${unitLabel}</title></rect>`;
+                s += `<rect x="0" y="${b1}" width="${Math.max(X(o.req), 1)}" height="${bh}" rx="3" fill="${C.req}"><title>${esc(NAME(o.name))} 청구 ${nf(o.req)}${unitLabel}</title></rect>`;
+                s += `<rect x="0" y="${b2}" width="${Math.max(X(o.use), 1)}" height="${bh}" rx="3" fill="${C.use}"><title>${esc(NAME(o.name))} 소모 ${nf(o.use)}${unitLabel}</title></rect>`;
                 s += `</g>`;
             });
             return s + '</svg>';
@@ -270,7 +304,7 @@
             list.forEach((o, i) => {
                 const y = i * rowH, tot = o.성능 + o.수명 + o.미분류 || 1;
                 s += T(0, y + 13, o.process + ' 공정', { size: 13, weight: 600 });
-                const parts = ['성능', '수명', '미분류'].filter(k => o[k] > 0).map(k => `${k} ${Math.round(o[k] / tot * 100)}%`).join(' · ');
+                const parts = ['성능', '수명', '미분류'].filter(k => Math.round(o[k] / tot * 100) > 0).map(k => `${k} ${Math.round(o[k] / tot * 100)}%`).join(' · ');
                 s += T(W, y + 13, parts, { size: 12, anchor: 'end', fill: C.quiet });
                 let x = 0;
                 for (const k of ['성능', '수명', '미분류']) {
@@ -293,33 +327,40 @@
         /* ---------- 그리기 ---------- */
         function render() {
             const rows = data[st.src] || [];
+            const lrows = ledger[st.src] || [];
             const W = Math.max(280, Math.round($('body').clientWidth - 32));   // 카드 안쪽 실제 폭 → 글자가 실제 크기로
             $('testBanner').classList.toggle('on', st.src === STATS_TEST_ROOT);
             document.querySelectorAll('#srcSeg button').forEach(b => {
                 b.classList.toggle('on', b.dataset.src === st.src);
-                b.disabled = !(data[b.dataset.src] || []).length;
+                b.disabled = !((data[b.dataset.src] || []).length || (ledger[b.dataset.src] || []).length);
             });
+            document.querySelectorAll('#tabSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
             document.querySelectorAll('#periodSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === st.n));
 
-            if (!rows.length) {
-                $('body').innerHTML = `<div class="card"><div class="empty">아직 분석할 자료가 없습니다.<br>자재청구·자재소모 기록이 쌓이면 여기에 그래프가 나옵니다.</div></div>`;
+            if (!rows.length && !lrows.length) {
+                morph($('body'), `<div class="card"><div class="empty">아직 분석할 자료가 없습니다.<br>자재청구·자재소모 기록이 쌓이면 여기에 그래프가 나옵니다.</div></div>`);
                 return;
             }
+            NAME = namer([...rows.flatMap(r => Object.keys(r.users || {})), ...lrows.map(r => r.user)], canSee, me);
 
             // 기준 목록: 수량(단위별) + 건수
-            const units = unitsOf(rows);
+            const units = [...new Set([...unitsOf(rows), ...lrows.map(r => r.unit || '단위없음')])].sort();
             const opts = [...units.map(u => ['qty:' + u, `수량 (${u})`]), ['count', '건수']];
             if (!opts.some(([v]) => v === st.metric)) st.metric = units.includes('EA') ? 'qty:EA' : opts[0][0];
             $('metricSel').innerHTML = opts.map(([v, t]) => `<option value="${v}" ${v === st.metric ? 'selected' : ''}>${t}</option>`).join('');
             const unitLabel = st.metric === 'count' ? '건' : ' ' + st.metric.slice(4);
 
-            const all = monthsOf(rows);
+            const all = [...new Set([...monthsOf(rows), ...lrows.map(r => r.ym)])].sort();
             const months = periodMonths(all, st.n);
             const range = months.length > 1 ? `${months[0]} ~ ${months.at(-1)}` : months[0];
+            const ctx = { rows: pickRows(lrows, months, st.cat), allRows: lrows, months, allMonths: all, metric: st.metric, unit: unitLabel,
+                          W, name: NAME, sel: st.sel, range, cat: st.cat, items: itemsBy[st.src], now: Date.now() };
             const A = byProcess(rows, months, st.metric, st.cat);
             const sum = A.reduce((s, o) => ({ req: s.req + o.req, use: s.use + o.use }), { req: 0, use: 0 });
             const cc = catCount(rows, months);
             const cyc = cycles(rows);
+            const cycTop = [...cyc.ok].sort((a, b) => b.n - a.n).slice(0, 15).sort((a, b) => a.avg - b.avg);   // 많이 청구된 15개
+            const shortList = cyc.short.slice(0, 8).map(o => `${esc(o.process)} · ${esc(o.pn)} (${o.n}회)`).join(', ') + (cyc.short.length > 8 ? ` 외 ${cyc.short.length - 8}개` : '');
 
             const procs = [...new Set(rows.map(r => r.process))].sort();
             if (st.proc && !procs.includes(st.proc)) st.proc = '';
@@ -341,7 +382,8 @@
                     ${chartPeople(list, pMax, unitLabel, W, cat)}
                 </div>`;
 
-            $('body').innerHTML = `
+            let html = '';
+            if (st.tab === 'basic') html = `
                 <div class="kpis">
                     <div class="kpi"><b>${nf(sum.req)}</b><span>청구${unitLabel === '건' ? ' 건수' : unitLabel}</span></div>
                     <div class="kpi"><b>${nf(sum.use)}</b><span>소모${unitLabel === '건' ? ' 건수' : unitLabel}</span></div>
@@ -371,20 +413,22 @@
                 <div class="card">
                     <h2>C. 청구 주기</h2>
                     <div class="sub">전체 기간 · 같은 공정+PN의 청구일 간격 · 점 = 평균, 막대 = 가장 짧은~긴 간격</div>
-                    ${chartC(cyc.ok, W)}
-                    ${cyc.short.length ? `<div class="note">데이터 부족 (청구 ${MIN_REQ}회 미만): ${cyc.short.map(o => `${esc(o.process)} · ${esc(o.pn)} (${o.n}회)`).join(', ')}</div>` : ''}
+                    ${chartC(cycTop, W)}${cyc.ok.length > cycTop.length ? `<div class="note">청구가 많은 ${cycTop.length}개만 보여 줍니다 (전체 ${cyc.ok.length}개).</div>` : ''}
+                    ${cyc.short.length ? `<div class="note">데이터 부족 (청구 ${MIN_REQ}회 미만): ${shortList}</div>` : ''}
                 </div>
 
                 <div class="card">
                     <h2>D. 다음 청구 예상일</h2>
                     <div class="sub">마지막 청구일 + 평균 주기 · 예상일이 지났는데 청구가 없으면 빨간색</div>
-                    ${tableD(cyc.ok)}
+                    ${tableD(cycTop)}
                 </div>
+
+                ${basicExtra(ctx)}
 
                 ${showE ? panel('성능', E) : ''}
                 ${showF ? panel('수명', F) : ''}
                 ${st.person ? `<div class="card" id="personCard">
-                    <h2>H. ${esc(st.person)} 내역</h2>
+                    <h2>H. ${esc(NAME(st.person))} 내역</h2>
                     <div class="sub">${range} · 성능·수명 모두 · 이름을 다시 누르면 닫힘</div>
                     ${tableH(H, unitLabel)}
                 </div>` : ''}
@@ -402,11 +446,53 @@
                     <div class="sub">${range} · 그래프가 틀어질 수 있는 기록</div>
                     <ul style="margin:0;padding-left:20px;font-size:var(--font-size-sm);line-height:24px">
                         <li>미분류: ${Q.unclassified.length ? Q.unclassified.map(o => `${esc(o.process)} 공정 ${o.count}건`).join(', ') + ' — 구분(성능/수명)을 고르지 않은 기록입니다.' : '없음'}</li>
-                        <li>주기 데이터 부족: ${cyc.short.length ? cyc.short.map(o => `${esc(o.process)} · ${esc(o.pn)} (${o.n}회)`).join(', ') : '없음'}</li>
+                        <li>주기 데이터 부족: ${cyc.short.length ? shortList : '없음'}</li>
                         <li>한 PN에 단위가 섞임: ${Q.mixedUnits.length ? Q.mixedUnits.map(o => `${esc(o.key)} (${o.units.map(esc).join('/')})`).join(', ') + ' — 수량 기준에서 단위별로 나뉘어 보입니다.' : '없음'}</li>
                     </ul>
                 </div>`;
 
+            else if (st.tab === 'cross') html = crossTab(ctx);
+            else html = aircraftTab(ctx);
+            morph($('body'), html);
+            bind();
+        }
+
+        /* ---------- 누르기 ---------- */
+        const sel = (patch) => { Object.assign(st.sel, patch); const y = scrollY; render(); scrollTo(0, y); };
+        function bind() {
+            const on = (q, fn) => document.querySelectorAll(q).forEach(el => el.onclick = e => fn(el, e));
+            // 공정 × 사람
+            on('#cardI .hcell', el => {
+                const u = el.dataset.row, p = el.dataset.col;
+                const same = st.sel.user === u && st.sel.proc === p;
+                sel({ user: same ? '' : u, proc: same ? '' : p });
+            });
+            on('#clearSel', () => sel({ user: '', proc: '' }));
+            on('#jChips button', el => sel({ proc: el.dataset.p }));
+            on('#cardJ g.jrow', el => sel({ user: st.sel.user === el.dataset.key ? '' : el.dataset.key }));
+            on('#cardK g.kpt', el => sel({ user: st.sel.user === el.dataset.key ? '' : el.dataset.key }));
+            on('#cardM .arow', el => {
+                if (el.dataset.dim === '공정') sel({ proc: el.dataset.key });
+                else if (el.dataset.dim === '사람') sel({ user: el.dataset.key });
+                const c = $('cardI'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+            on('#cardP rect.pseg', el => {
+                const same = st.sel.reason && st.sel.reason.id === el.dataset.id && st.sel.reason.key === el.dataset.key;
+                sel({ reason: same ? null : { id: el.dataset.id, key: el.dataset.key } });
+            });
+            on('#cardN rect.calcell', el => { const t = Number(el.dataset.t); sel({ day: st.sel.day === t ? 0 : t }); });
+            // 기체별
+            on('#cardQ g.qrow', el => sel({ ac: el.dataset.key }));
+            on('#cardS g.tlrow', el => sel({ ac: el.dataset.key }));
+            on('#cardR .hcell', el => {
+                const c = { row: el.dataset.row, col: el.dataset.col };
+                const same = st.sel.rCell && st.sel.rCell.row === c.row && st.sel.rCell.col === c.col;
+                sel({ rCell: same ? null : c, ac: c.row });
+            });
+            const ca = $('cmpA'), cb = $('cmpB');
+            if (ca) ca.onchange = () => sel({ cmpA: ca.value });
+            if (cb) cb.onchange = () => sel({ cmpB: cb.value });
+            // 기본
             document.querySelectorAll('#procChips button').forEach(b => b.onclick = () => { st.proc = b.dataset.p; render(); });
             document.querySelectorAll('g.person').forEach(g => g.onclick = () => {
                 st.person = st.person === g.dataset.name ? '' : g.dataset.name;
@@ -419,7 +505,16 @@
         addEventListener('resize', () => { const w = $('body').clientWidth; if (st.src && Math.abs(w - lastW) > 24) { lastW = w; render(); } });
 
         /* ---------- 필터 ---------- */
-        document.querySelectorAll('#srcSeg button').forEach(b => b.onclick = () => { st.src = b.dataset.src; st.metric = ''; render(); });
+        document.querySelectorAll('#tabSeg button').forEach(b => b.onclick = () => {
+            if (st.tab === b.dataset.tab) return;
+            st.tab = b.dataset.tab;
+            try { localStorage.setItem('analytics.tab', st.tab); } catch (e) {}
+            const body = $('body');
+            body.innerHTML = '';                       // 탭이 바뀌면 새로 그리고 옆에서 미끄러져 들어옴
+            body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');
+            render();
+        });
+        document.querySelectorAll('#srcSeg button').forEach(b => b.onclick = () => { st.src = b.dataset.src; st.metric = ''; st.sel = {}; render(); });
         document.querySelectorAll('#periodSeg button').forEach(b => b.onclick = () => {
             st.n = Number(b.dataset.n);
             try { localStorage.setItem('analytics.n', String(st.n)); } catch (e) {}
@@ -429,9 +524,15 @@
         $('metricSel').onchange = e => { st.metric = e.target.value; render(); };
 
         try {
-            const [real, test] = await Promise.all([load(STATS_ROOT).catch(() => []), load(STATS_TEST_ROOT).catch(() => [])]);
+            const val = async p => { try { return (await get(ref(db, p))).val(); } catch (e) { console.warn('읽기 실패', p, e); return null; } };
+            const [real, test, lReal, lTest, cfg, iReal, iTest] = await Promise.all([
+                load(STATS_ROOT).catch(() => []), load(STATS_TEST_ROOT).catch(() => []),
+                val(LEDGER_ROOT), val(LEDGER_TEST_ROOT), val(CONFIG_PATH), val('materialConsumption/items'), val(STATS_TEST_ROOT + '/items')]);
             data = { [STATS_ROOT]: real, [STATS_TEST_ROOT]: test };
-            st.src = real.length ? STATS_ROOT : test.length ? STATS_TEST_ROOT : STATS_ROOT;
+            ledger = { [STATS_ROOT]: flattenLedger(lReal, cfg || {}), [STATS_TEST_ROOT]: flattenLedger(lTest, cfg || {}) };
+            itemsBy = { [STATS_ROOT]: iReal || {}, [STATS_TEST_ROOT]: iTest || {} };
+            const has = k => data[k].length || ledger[k].length;
+            st.src = has(STATS_ROOT) ? STATS_ROOT : has(STATS_TEST_ROOT) ? STATS_TEST_ROOT : STATS_ROOT;
             render();
         } catch (e) {
             console.error(e);

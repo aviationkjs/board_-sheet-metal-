@@ -1,34 +1,47 @@
-// 자재 분석용 테스트 자료 만들기 (2026-01 ~ 2026-11)
+// 자재 분석용 테스트 자료 v2 (2026-01 ~ 2026-11)
+// 원장(한 건 = 한 줄) 1,000줄 이상을 만들고, 월별 요약과 재고 기준 품목도 그 원장에서 계산합니다.
 // 같은 씨앗(SEED)이면 몇 번을 만들어도 똑같은 자료가 나옵니다.
-// 그래프 확인용으로 일부러 무늬를 심었습니다 (아래 PLAN 의 note 참고).
 import { STATS_VERSION, groupKey, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261201";
 
-const SEED = 20261201;
+const SEED = 20261202;
 const START = Date.parse("2026-01-01T00:00:00+09:00");
 const END   = Date.parse("2026-11-30T23:59:59+09:00");
 const DAY = 864e5;
 
+export const TEST_VERSION = 2;
+export const PROCS = { "010": "성능", "020": "수명", "030": "성능", "040": "수명", "050": "성능", "060": "수명", "070": "성능", "080": "수명" };
 export const TEST_USERS = {
-  성능: ["테스트A", "테스트B", "테스트C", "테스트D"],
-  수명: ["테스트E", "테스트F", "테스트G", "테스트H"],
+  성능: ["테스트A", "테스트B", "테스트C", "테스트D", "테스트E", "테스트F"],
+  수명: ["테스트G", "테스트H", "테스트I", "테스트J", "테스트K", "테스트L"],
 };
-// 테스트C·테스트G 는 양쪽 작업을 섞어서 함
-const MIXED = { 성능: ["테스트G"], 수명: ["테스트C"] };
+const MIXED = { 성능: ["테스트H", "테스트L"], 수명: ["테스트C", "테스트L"] };   // 양쪽 작업
+export const AIRCRAFT = Array.from({ length: 10 }, (_, i) => `K${101 + i}`);
 
-// cycle: 평균 청구 간격(일) / irregular: 간격을 크게 흔듦 / useRatio: 청구 대비 소모 비율
+// PN 목록 (w = 쓰이는 비중 → 상위 4개가 대부분: 파레토 확인용)
+const PNS = [
+  { pn: "T-MS20470AD4-4", unit: "EA", q: [20, 100], w: 30 },
+  { pn: "T-MS20426AD4-5", unit: "EA", q: [20, 80],  w: 22 },
+  { pn: "T-NAS1097AD4-4", unit: "EA", q: [10, 60],  w: 15 },
+  { pn: "T-CR3213-4-2",   unit: "EA", q: [10, 50],  w: 12 },
+  { pn: "T-NUT-08",  unit: "EA", q: [5, 20], w: 4 },  { pn: "T-BOLT-12", unit: "EA", q: [2, 10], w: 4 },
+  { pn: "T-WASH-04", unit: "EA", q: [5, 20], w: 3 },  { pn: "T-CLIP-06", unit: "EA", q: [2, 6],  w: 3 },
+  { pn: "T-SHIM-03", unit: "EA", q: [1, 5],  w: 2 },  { pn: "T-BRKT-11", unit: "EA", q: [1, 2],  w: 2 },
+  { pn: "T-DBLR-05", unit: "EA", q: [1, 2],  w: 2 },  { pn: "T-SKIN-21", unit: "EA", q: [1, 1],  w: 1 },
+  { pn: "T-PRIMER",  unit: "EA", q: [1, 3],  w: 2 },  { pn: "T-SEAL-01", unit: "FT", q: [5, 20], w: 3 },
+  { pn: "T-SEAL-07", unit: "FT", q: [3, 10], w: 2 },  { pn: "T-TAPE-02", unit: "ROLL", q: [1, 1], w: 2 },
+];
+
+// 화면에 보여 줄 '심어 둔 무늬'
 export const PLAN = [
-  { process: "010", pn: "T-1010-A", cat: "성능", unit: "EA",   cycle: 14, qty: [2, 6], useRatio: 0.6, note: "14일 주기 · 청구 > 소모" },
-  { process: "010", pn: "T-1010-B", cat: "성능", unit: "EA",   cycle: 30, qty: [1, 4], useRatio: 0.6, note: "30일 주기 · 청구 > 소모" },
-  { process: "020", pn: "T-2020-A", cat: "수명", unit: "EA",   cycle: 45, qty: [2, 5], useRatio: 1.4, note: "45일 주기 · 소모 > 청구" },
-  { process: "020", pn: "T-2020-B", cat: "수명", unit: "FT",   cycle: 25, irregular: true, qty: [5, 20], useRatio: 1.3, note: "들쭉날쭉 · 단위 FT" },
-  { process: "030", pn: "T-3030-A", cat: "성능", unit: "EA",   cycle: 21, summerBoost: true, qty: [1, 4], useRatio: 1.0, note: "5~7월 급증" },
-  { process: "030", pn: "T-3030-B", cat: "성능", unit: "EA",   cycle: 30, qty: [1, 3], useRatio: 0.9, note: "30일 주기" },
-  { process: "040", pn: "T-4040-A", cat: "수명", unit: "EA",   cycle: 14, qty: [1, 3], useRatio: 1.0, note: "14일 주기" },
-  { process: "040", pn: "T-4040-B", cat: "수명", unit: "EA",   only: ["2026-03-10", "2026-08-22"], qty: [2, 2], useRatio: 1.0, note: "청구 2번뿐 → 데이터 부족" },
-  { process: "040", pn: "T-4040-C", cat: "수명", unit: "ROLL", cycle: 60, qty: [1, 1], useRatio: 1.0, note: "60일 주기 · 단위 ROLL" },
-  { process: "050", pn: "T-5050-A", cat: "성능", unit: "EA",   cycle: 30, qty: [2, 4], useRatio: 1.0, note: "같은 PN 성능" },
-  { process: "050", pn: "T-5050-A", cat: "수명", unit: "EA",   cycle: 30, offset: 15, qty: [2, 4], useRatio: 1.0, note: "같은 PN 수명" },
-  { process: "060", pn: "T-6060-A", cat: "성능", unit: "EA",   cycle: 20, qty: [1, 5], useRatio: 1.0, unclassified: 0.3, note: "일부 구분 빠짐 → 미분류" },
+  { what: "공정 070", note: "테스트D 한 사람이 70% 넘게 씀 → J 도넛" },
+  { what: "테스트B · 테스트J", note: "청구는 많은데 소모는 절반 → K 산점도 대각선 아래" },
+  { what: "11월 공정 050 · 테스트K", note: "평소의 2배 넘게 → M 이상 신호" },
+  { what: "공정 030", note: "재작업 사유 30% → P 사유 막대" },
+  { what: "월·금요일", note: "청구가 몰림 → N 요일·달력" },
+  { what: "리벳 4종", note: "사용량의 대부분 → L 파레토" },
+  { what: "기체 K107 · 공정 040", note: "다른 기체의 3배 → R 기체×공정 히트맵" },
+  { what: "공정 060", note: "처리까지 오래 걸림(7~18일) → O 처리 소요일" },
+  { what: "넘버 형식", note: "기체-공정 (예: K103-040) → 기체는 '-' 앞" },
 ];
 
 function rng(seed) {                       // mulberry32
@@ -42,45 +55,100 @@ function rng(seed) {                       // mulberry32
   };
 }
 
-// 이벤트 목록 { kind:'req'|'use', ts, process, pn, cat, unit, qty, user }
-export function makeEvents() {
+export function makeLedger() {
   const r = rng(SEED);
   const int = (a, b) => a + Math.floor(r() * (b - a + 1));
   const pick = arr => arr[Math.floor(r() * arr.length)];
+  const wsum = PNS.reduce((s, p) => s + p.w, 0);
+  const pickPn = () => { let x = r() * wsum; for (const p of PNS) { x -= p.w; if (x < 0) return p; } return PNS[0]; };
+  const kst = ts => new Date(ts + 9 * 3600e3);
+  const workday = ts => {                         // 주말 피하고, 월·금에 몰리게
+    let d = kst(ts).getUTCDay();
+    if (d === 6) ts -= DAY; else if (d === 0) ts += DAY;
+    d = kst(ts).getUTCDay();
+    if ((d === 2 || d === 3 || d === 4) && r() < 0.35) ts += (d === 2 ? -1 : d === 4 ? 1 : (r() < 0.5 ? -2 : 2)) * DAY;
+    return ts;
+  };
   const people = cat => [...TEST_USERS[cat], ...MIXED[cat]];
-  const ev = [];
+  const rows = [];
+  let n = 0;
+  const id = () => "t" + String(++n).padStart(5, "0");
+  const reasonOf = proc => {
+    const x = r();
+    if (proc === "030") return x < 0.30 ? "재작업" : x < 0.36 ? "파손" : "정상";
+    return x < 0.85 ? "정상" : x < 0.93 ? "재작업" : x < 0.97 ? "파손" : "시험";
+  };
 
-  for (const p of PLAN) {
-    const dates = [];
-    if (p.only) {
-      p.only.forEach(d => dates.push(Date.parse(d + "T10:00:00+09:00")));
-    } else {
-      let t = START + (p.offset ?? int(0, p.cycle - 1)) * DAY + 9 * 3600e3;
-      while (t <= END) {
-        dates.push(t);
-        let gap = p.irregular ? int(5, p.cycle * 2.4) : p.cycle + int(-2, 2);
-        const m = new Date(t + 9 * 3600e3).getUTCMonth() + 1;
-        if (p.summerBoost && m >= 5 && m <= 7) gap = Math.max(5, Math.round(gap / 2.5));
-        t += gap * DAY;
+  AIRCRAFT.forEach((ac, ai) => {
+    const ws = START + (4 + ai * 31 + int(-3, 3)) * DAY + 9 * 3600e3;   // 입고일
+    const we = ws + int(40, 55) * DAY;                                   // 출고일
+    for (const [proc, pcat] of Object.entries(PROCS)) {
+      let reqN = int(3, 6);
+      const hot = ac === "K107" && proc === "040";
+      if (hot) reqN *= 4;
+      for (let i = 0; i < reqN; i++) {
+        const ts = workday(ws + Math.floor(r() * (we - ws)));
+        if (ts > END) continue;
+        const p = hot ? PNS[int(0, 1)] : pickPn();
+        let user = proc === "070" && r() < 0.78 ? "테스트D" : pick(people(pcat));
+        const cat = r() < 0.03 ? "" : pcat;
+        const qty = int(p.q[0], p.q[1]);
+        const no = `${ac}-${proc}`;
+        const slow = proc === "060";
+        const hAt = ts + int(slow ? 7 : 1, slow ? 18 : 6) * DAY + int(1, 8) * 3600e3;
+        const req = { id: id(), k: "req", ts, no, process: proc, pn: p.pn, cat, unit: p.unit, qty, user, reason: "" };
+        if (hAt <= END) { req.hAt = hAt; const x = r(); req.res = x < 0.5 ? "FMS" : x < 0.8 ? "IR" : "BS"; }
+        rows.push(req);
+        // 소모: 청구 수량 × 비율을 1~3번에 나눠, 대부분 청구한 사람이
+        const ratio = (user === "테스트B" || user === "테스트J") ? 0.5 : 0.9 + r() * 0.2;
+        let left = Math.max(1, Math.round(qty * ratio));
+        const parts = Math.min(left, int(1, 3));
+        for (let j = 0; j < parts; j++) {
+          const q = j === parts - 1 ? left : int(1, Math.max(1, left - (parts - 1 - j)));
+          left -= q;
+          const uts = workday(ts + int(0, 12) * DAY + int(1, 8) * 3600e3);
+          if (uts > END) continue;
+          const uu = proc === "070" ? (r() < 0.85 ? "테스트D" : pick(people(pcat))) : r() < 0.7 ? user : pick(people(pcat));
+          rows.push({ id: id(), k: "use", ts: uts, no, process: proc, pn: p.pn, cat, unit: p.unit, qty: q, user: uu, reason: reasonOf(proc) });
+        }
       }
     }
-    for (const ts of dates) {
-      const cat = p.unclassified && r() < p.unclassified ? "미분류" : p.cat;
-      const qty = int(p.qty[0], p.qty[1]);
-      ev.push({ kind: "req", ts, process: p.process, pn: p.pn, cat, unit: p.unit, qty, user: pick(people(p.cat)) });
-      // 소모: 청구 수량 × 비율을 1~3번에 나눠 0~10일 안에
-      let left = Math.max(1, Math.round(qty * p.useRatio));
-      const parts = Math.min(left, int(1, 3));
-      for (let i = 0; i < parts; i++) {
-        const q = i === parts - 1 ? left : int(1, Math.max(1, left - (parts - 1 - i)));
-        left -= q;
-        const uts = ts + int(0, 10) * DAY + int(1, 8) * 3600e3;
-        if (uts > END) continue;
-        ev.push({ kind: "use", ts: uts, process: p.process, pn: p.pn, cat, unit: p.unit, qty: q, user: pick(people(p.cat)) });
-      }
-    }
+  });
+
+  // 11월 급증: 공정 050 청구·소모, 테스트K 소모
+  const octS = Date.parse("2026-11-02T09:00:00+09:00");
+  for (let i = 0; i < 40; i++) {
+    const ts = Math.min(END - 2 * DAY, workday(octS + int(0, 25) * DAY + int(0, 8) * 3600e3));
+    const p = pickPn(), ac = pick(AIRCRAFT.slice(7)), qty = int(p.q[0], p.q[1]);
+    const user = i < 20 ? pick(people("성능")) : "테스트K";
+    const proc = i < 20 ? "050" : "060";
+    const cat = PROCS[proc];
+    if (i < 20) rows.push({ id: id(), k: "req", ts, no: `${ac}-${proc}`, process: proc, pn: p.pn, cat, unit: p.unit, qty, user, reason: "", hAt: ts + 2 * DAY, res: "FMS" });
+    rows.push({ id: id(), k: "use", ts: ts + DAY, no: `${ac}-${proc}`, process: proc, pn: p.pn, cat, unit: p.unit, qty, user, reason: "정상" });
   }
-  return ev.sort((a, b) => a.ts - b.ts);
+  return rows.sort((a, b) => a.ts - b.ts);
+}
+
+// 원장 → 월별 요약(stats) 이벤트
+export const toEvents = rows => rows.map(r => ({ kind: r.k, ts: r.ts, process: r.process, pn: r.pn, cat: r.cat, unit: r.unit, qty: r.qty, user: r.user }));
+export const makeEvents = () => toEvents(makeLedger());
+
+// 원장 트리 {YYYY-MM: {id: row}}
+export function ledgerTree(rows) {
+  const t = {};
+  for (const { id, ...row } of rows) (t[ymd(row.ts).ym] ??= {})[id] = row;
+  return t;
+}
+
+// 재고 기준이 있는 품목 (V 재청구 예측 확인용)
+export function makeItems() {
+  return {
+    i1: { partNo: "T-MS20470AD4-4", stockNo: "S-001", qty: 900,  unit: "EA", minQty: 500, leadDays: 21 },
+    i2: { partNo: "T-MS20426AD4-5", stockNo: "S-002", qty: 2600, unit: "EA", minQty: 400, leadDays: 30 },
+    i3: { partNo: "T-NAS1097AD4-4", stockNo: "S-003", qty: 260,  unit: "EA", minQty: 200, leadDays: 14 },
+    i4: { partNo: "T-CR3213-4-2",   stockNo: "S-004", qty: 700,  unit: "EA", minQty: 150, leadDays: 21 },
+    i5: { partNo: "T-SEAL-01",      stockNo: "S-005", qty: 40,   unit: "FT", minQty: 30,  leadDays: 10 },
+  };
 }
 
 // stats 구조로 묶기 → { monthly: {...}, info: {...} }

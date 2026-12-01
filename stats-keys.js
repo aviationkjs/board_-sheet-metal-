@@ -39,3 +39,26 @@ export const groupKey = (process, pn, category) =>
 export const userKey = name => safe(name).slice(0, 40) || "이름없음";
 
 export const groupPath = (root, ym, kind, key) => `${root}/monthly/${ym}/${kind}/${key}`;
+
+// ===== 원장(ledger): 청구·소모 한 건 = 한 줄, 지우지 않고 보관 =====
+// {원장 위치}/{YYYY-MM}/{id} = { k:'req'|'use', ts, no, process, pn, cat, unit, qty, user, reason, hAt?, res? }
+export const LEDGER_ROOT = "ledger";                     // 실데이터
+export const LEDGER_TEST_ROOT = "stats_test/ledger";     // 테스트
+export const REASONS = ["정상", "재작업", "파손", "시험"];
+export const CONFIG_PATH = "analyticsConfig";
+export const ledgerPath = (root, ts, id) => `${root}/${ymd(ts).ym}/${id}`;
+
+// 넘버 → 기체. cfg = { acMode:'sep'|'prefix'|'map', acSep:'-', acLen:4, map:{넘버:기체} }
+// 연결표(map)에 있으면 그것이 우선, 없으면 규칙으로 잘라냄
+export function acOf(no, cfg) {
+  const s = String(no ?? "").trim();
+  if (!s) return "";
+  const m = cfg && cfg.map;
+  if (m) { const hit = m[safeKey(s)]; if (hit) return hit; }
+  const mode = (cfg && cfg.acMode) || "sep";
+  if (mode === "prefix") return s.slice(0, Math.max(1, Number(cfg.acLen) || 4)).toUpperCase();
+  if (mode === "map") return "";
+  const sep = (cfg && cfg.acSep) || "-";
+  return s.split(sep)[0].trim().toUpperCase();
+}
+export const safeKey = s => String(s ?? "").trim().replace(/[.#$\[\]\/]/g, "_").slice(0, 40);

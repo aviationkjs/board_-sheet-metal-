@@ -219,13 +219,21 @@
   <div class="modal">
     <h3 id="formTitle">자재 청구</h3>
     <div class="row2">
-      <div class="field"><label>넘버</label><input type="text" id="fNo" maxlength="30" placeholder="예: 30"></div>
+      <div class="field"><label>넘버</label><input type="text" id="fNo" maxlength="30" placeholder="기체·공정 넘버"></div>
       <div class="field"><label>공정</label><input type="text" id="fProc" maxlength="30" list="procList" placeholder="예: 040"></div>
     </div>
     <div class="field"><label>구분</label>
       <div class="seg">
         <label><input type="radio" name="fCat" value="성능"> 성능</label>
         <label><input type="radio" name="fCat" value="수명"> 수명</label>
+      </div>
+    </div>
+    <div class="field"><label>사유</label>
+      <div class="seg">
+        <label><input type="radio" name="fReason" value="정상"> 정상</label>
+        <label><input type="radio" name="fReason" value="재작업"> 재작업</label>
+        <label><input type="radio" name="fReason" value="파손"> 파손</label>
+        <label><input type="radio" name="fReason" value="시험"> 시험</label>
       </div>
     </div>
     <div class="field"><label>PN <a href="#" class="pn-edit" id="pnEditLink" style="display:none;">목록 편집</a></label>
@@ -307,7 +315,11 @@ import {
   getDatabase, ref, onValue, push, update, remove, query as fbQuery, orderByChild, equalTo, limitToLast, startAt, endAt
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { isRequestManager, watchNewRequests, askNotifyPermission, notifySupported } from "./matreq-notify.js?v=20261129";
-import { addStat, reqEvent } from "./stats-write.js?v=20261201";
+import { addStat, reqEvent, ledgerPut, ledgerDel, ledgerPatch } from "./stats-write.js?v=20261201";
+// 원장 한 줄 (기체별·공정×사람 분석용) — 넘버는 기체 1대의 공정 1개
+const reqLedger = r => ({ k: "req", ts: r.createdAt, no: r.no, process: r.process, pn: r.pn, cat: r.category, unit: r.unit,
+  qty: r.qty, user: r.requester || r.createdBy, reason: r.reason || "",
+  hAt: ["FMS", "IR", "BS"].includes(r.status) ? r.handledAt : null, res: ["FMS", "IR", "BS"].includes(r.status) ? r.status : null });
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -496,6 +508,7 @@ function openForm(id){
   $("fReq").value  = r ? (r.requester||"") : "";
   $("fNote").value = r ? (r.note||"") : "";
   catInputs().forEach(i => i.checked = !!r && i.value === r.category);
+  document.querySelectorAll('input[name="fReason"]').forEach(i => i.checked = i.value === ((r && r.reason) || "정상"));
   formOv.classList.add("open");
   setTimeout(() => $("fNo").focus(), 50);
 }
@@ -519,23 +532,26 @@ $("fSave").onclick = async () => {
   if ($("fPre").value && !normPn($("fPn").value)) { alert(`${$("fPre").value} 뒤에 이어질 PN을 입력하세요.`); return; }
   if (!(qty > 0)) { alert("수량은 0보다 커야 합니다."); return; }
   if (!requester) { alert("신청자를 입력하세요."); return; }
-  const fields = { no, category, process, pn, qty, unit, requester, note, updatedAt: Date.now() };
+  const reason    = (document.querySelector('input[name="fReason"]:checked') || {}).value || "정상";
+  const fields = { no, category, process, pn, qty, unit, requester, note, reason, updatedAt: Date.now() };
   try {
     if (editingId) {
       const cur = data[editingId];
       if (!cur || !isOpen(cur)) { alert("미처리 상태일 때만 수정할 수 있습니다."); return; }
       await update(ref(db, `${MR}/${editingId}`), fields);
-      await recordLog("MATREQ_UPDATE", { id: editingId, no, category, pn, qty, requester });
+      await recordLog("MATREQ_UPDATE", { id: editingId, no, category, process, pn, qty, unit, requester, reason });
       if (cur.statsAt) {                                   // 분석 요약: 고치기 전 값 빼고 새 값 더함
         await addStat(db, reqEvent(cur), -1);
         await addStat(db, reqEvent({ ...cur, ...fields }), +1);
       }
+      await ledgerPut(db, editingId, reqLedger({ ...cur, ...fields }));
     } else {
       const now = Date.now();
       const rec = { ...fields, status: "pending", createdBy: username, createdAt: now, statsAt: now };
       const r = await push(ref(db, MR), rec);
-      await recordLog("MATREQ_CREATE", { id: r.key, no, category, process, pn, qty, unit, requester });
+      await recordLog("MATREQ_CREATE", { id: r.key, no, category, process, pn, qty, unit, requester, reason });
       await addStat(db, reqEvent(rec), +1);               // 분석 요약에 더함 (30일 정리 뒤에도 남음)
+      await ledgerPut(db, r.key, reqLedger(rec));          // 원장 한 줄
     }
     formOv.classList.remove("open");
   } catch (e) { console.error("청구 저장 오류:", e); alert("저장 실패: " + e.message); }
@@ -691,6 +707,7 @@ async function setStatus(id, st){
   try {
     await update(ref(db, `${MR}/${id}`), patch);
     await recordLog("MATREQ_UPDATE_STATUS", { id, no: r.no, pn: r.pn, from: stKey(r), to: st });
+    if (r.createdAt) await ledgerPatch(db, r.createdAt, id, st === "pending" ? { hAt: null, res: null } : { hAt: patch.handledAt, res: st });
   } catch (e) { console.error("처리결과 변경 오류:", e); alert("변경 실패: " + e.message); }
 }
 
@@ -702,6 +719,7 @@ async function deleteReq(id, mode){
     await remove(ref(db, `${MR}/${id}`));
     await recordLog("MATREQ_DELETE", { id, no: r.no, pn: r.pn, mode });
     if (r.statsAt) await addStat(db, reqEvent(r), -1);   // 취소·삭제한 청구는 분석 요약에서도 뺌
+    if (r.createdAt) await ledgerDel(db, r.createdAt, id);
     closeDetail();
   } catch (e) { console.error("삭제 오류:", e); alert("삭제 실패: " + e.message); }
 }

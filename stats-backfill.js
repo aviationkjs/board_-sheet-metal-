@@ -72,3 +72,41 @@ export async function applyEvents(db, events, onProgress) {
   }
   return groups.size;
 }
+
+// ===== 원장 복원 (여러 번 해도 같은 결과: 청구 id·이력 id 로 덮어씀) =====
+// items: materialRequests/items, history: materialConsumption/history, mcItems: materialConsumption/items
+export function planLedger(logs, items, history, mcItems) {
+  const L = Object.values(logs || {}).filter(l => l && l.details && l.details.id).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  const created = new Map(), updated = new Map(), deleted = new Set(), status = new Map();
+  for (const l of L) {
+    const d = l.details;
+    if (l.action === "MATREQ_CREATE") created.set(d.id, { ...d, createdAt: l.timestamp, createdBy: l.user });
+    else if (l.action === "MATREQ_UPDATE") updated.set(d.id, { ...(updated.get(d.id) || {}), ...d });
+    else if (l.action === "MATREQ_DELETE") deleted.add(d.id);
+    else if (l.action === "MATREQ_UPDATE_STATUS") status.set(d.id, { to: d.to, at: l.timestamp });
+  }
+  const rows = [];
+  const DONE = ["FMS", "IR", "BS"];
+  const req = (id, r, st) => {
+    if (!r.process || !r.pn || !(Number(r.qty) > 0) || !r.createdAt) return;
+    const row = { id, k: "req", ts: r.createdAt, no: r.no || "", process: r.process, pn: r.pn, cat: r.category || "",
+                  unit: r.unit || "", qty: Number(r.qty), user: r.requester || r.createdBy || "", reason: r.reason || "" };
+    if (st && DONE.includes(st.to)) { row.hAt = st.at; row.res = st.to; }
+    rows.push(row);
+  };
+  for (const [id, r] of Object.entries(items || {})) {
+    if (!r) continue;
+    req(id, r, DONE.includes(r.status) ? { to: r.status, at: r.handledAt } : null);
+  }
+  for (const [id, c] of created) {
+    if ((items && items[id]) || deleted.has(id)) continue;
+    req(id, { ...c, ...(updated.get(id) || {}) }, status.get(id));
+  }
+  for (const [hid, h] of Object.entries(history || {})) {
+    if (!h || !h.process || !(Number(h.qty) > 0)) continue;
+    const it = (mcItems || {})[h.itemId] || {};
+    rows.push({ id: "h" + hid, k: "use", ts: h.requestedAt || h.timestamp, no: h.no || "", process: h.process, pn: h.partNo || it.partNo || "",
+                cat: h.category || "", unit: it.unit || "", qty: Number(h.qty), user: h.worker || "", reason: h.reason || "" });
+  }
+  return rows.filter(r => r.pn && r.ts);
+}

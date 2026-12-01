@@ -115,6 +115,7 @@
           "handler":   { ".validate": "newData.isString() && newData.val().length <= 40" },
           "handledAt": { ".validate": "newData.isNumber()" },
           "statsAt":   { ".validate": "newData.isNumber()" },
+          "reason":    { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험'" },
           "$other":    { ".validate": false }
         }
       }
@@ -204,7 +205,75 @@
         "groups":    { ".validate": "newData.isNumber() && newData.val() >= 0" },
         "$other":    { ".validate": false }
       },
+      "ledger": {
+        "$ym": {
+          ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+          "$id": {
+            ".validate": "newData.hasChildren(['k', 'ts', 'process', 'pn', 'qty'])",
+            "k":       { ".validate": "newData.val() === 'req' || newData.val() === 'use'" },
+            "ts":      { ".validate": "newData.isNumber()" },
+            "no":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "process": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+            "pn":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "cat":     { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+            "unit":    { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "qty":     { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "user":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "reason":  { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험' || newData.val() === ''" },
+            "hAt":     { ".validate": "newData.isNumber()" },
+            "res":     { ".validate": "newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+            "$other":  { ".validate": false }
+          }
+        }
+      },
+      "items": {
+        "$id": {
+          "partNo":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "stockNo":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "qty":      { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "unit":     { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "minQty":   { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "leadDays": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 365" },
+          "$other":   { ".validate": false }
+        }
+      },
       "$other": { ".validate": false }
+    },
+    "ledger": {
+      ".read": true,
+      "$ym": {
+        ".validate": "$ym.matches(/^20[0-9]{2}-(0[1-9]|1[0-2])$/)",
+        "$id": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['k', 'ts', 'process', 'pn', 'qty'])",
+          "k":       { ".validate": "newData.val() === 'req' || newData.val() === 'use'" },
+          "ts":      { ".validate": "newData.isNumber()" },
+          "no":      { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "process": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "pn":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "cat":     { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+          "unit":    { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "qty":     { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "user":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "reason":  { ".validate": "newData.val() === '정상' || newData.val() === '재작업' || newData.val() === '파손' || newData.val() === '시험' || newData.val() === ''" },
+          "hAt":     { ".validate": "newData.isNumber()" },
+          "res":     { ".validate": "newData.val() === 'FMS' || newData.val() === 'IR' || newData.val() === 'BS'" },
+          "$other":  { ".validate": false }
+        }
+      }
+    },
+    "analyticsConfig": {
+      ".read": true,
+      ".write": true,
+      "acMode":  { ".validate": "newData.val() === 'sep' || newData.val() === 'prefix' || newData.val() === 'map'" },
+      "acSep":   { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 3" },
+      "acLen":   { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
+      "map": {
+        "$no": { ".validate": "newData.isString() && newData.val().length <= 20" }
+      },
+      "ledgerBackfillAt": { ".validate": "newData.isNumber()" },
+      "updatedAt": { ".validate": "newData.isNumber()" },
+      "$other":  { ".validate": false }
     },
     "takryu_scores": {
       ".read": true,

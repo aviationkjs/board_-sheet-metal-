@@ -137,6 +137,12 @@
   .work-bar .seg button{border:none;background:transparent;color:var(--muted);padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
   .work-bar .seg button.on{background:var(--amber);color:var(--color-on-accent)}
   .work-bar.need{outline:2px solid var(--danger-text)}
+  .work-bar .qty{display:inline-flex;align-items:center;gap:4px}
+  .work-bar .qty button{width:30px;height:30px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);border-radius:8px;font-size:16px;cursor:pointer}
+  .work-bar .qty input{width:64px;text-align:center}
+  .work-bar .seg.reason button.on[data-r="재작업"],.work-bar .seg.reason button.on[data-r="파손"]{background:var(--danger-text);color:#fff}
+  .work-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%}
+  .std{display:block;font-size:11px;color:var(--muted);margin-top:2px}
   .work-tag{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 </style>
 </head>
@@ -156,12 +162,23 @@
   </div>
   <div class="work-bar" id="workBar">
     <span class="lbl">내 작업</span>
-    <label class="lbl">공정 <input type="text" id="wProc" list="wProcList" maxlength="30" placeholder="예: 040" autocomplete="off"></label>
-    <datalist id="wProcList"></datalist>
-    <span class="seg" id="wCat"><button data-c="성능">성능</button><button data-c="수명">수명</button></span>
-    <span class="lbl">· [소모]를 누르면 이 공정·구분으로 기록됩니다</span>
+    <div class="work-row">
+      <label class="lbl">넘버 <input type="text" id="wNo" list="wNoList" maxlength="30" placeholder="기체·공정" autocomplete="off" style="width:120px"></label>
+      <datalist id="wNoList"></datalist>
+      <label class="lbl">공정 <input type="text" id="wProc" list="wProcList" maxlength="30" placeholder="예: 040" autocomplete="off"></label>
+      <datalist id="wProcList"></datalist>
+      <span class="seg" id="wCat"><button data-c="성능">성능</button><button data-c="수명">수명</button></span>
+    </div>
+    <div class="work-row">
+      <span class="lbl">사유</span>
+      <span class="seg reason" id="wReason"><button data-r="정상">정상</button><button data-r="재작업">재작업</button><button data-r="파손">파손</button><button data-r="시험">시험</button></span>
+      <span class="lbl">수량</span>
+      <span class="qty"><button id="wMinus" aria-label="수량 줄이기">−</button><input type="number" id="wQty" min="1" max="999" value="1" inputmode="numeric"><button id="wPlus" aria-label="수량 늘리기">＋</button></span>
+    </div>
+    <span class="lbl">[소모]를 누르면 이 넘버·공정·구분·사유·수량으로 기록됩니다. 사유·수량은 누를 때마다 정상·1로 돌아갑니다.</span>
   </div>
-  <div class="legend">소모자: <b style="color:var(--amber-text)">[소모]</b> 1회=1개 누적 · 잘못 눌렀으면 취소(−1) · 담당자 <b style="color:var(--ok-text)">[확인·감산]</b> 시 전체수량 차감 · 저재고 기준 <b>≤ 3</b></div>
+  <div class="legend" style="margin-bottom:6px">담당자 <b>[기준]</b>: 품목마다 최소 재고·조달 기간을 넣으면 저재고 표시와 자재 분석의 '재청구 예측'에 쓰입니다.</div>
+  <div class="legend">소모자: <b style="color:var(--amber-text)">[소모]</b> 누르면 '내 작업' 수량만큼 누적 · 잘못 눌렀으면 취소(−1) · 담당자 <b style="color:var(--ok-text)">[확인·감산]</b> 시 전체수량 차감 · 저재고 기준 <b>≤ 3</b> (기준을 넣은 품목은 최소 재고)</div>
 
   <div class="table-wrap">
     <table>
@@ -214,7 +231,7 @@ import { authReady } from "./auth-ready.js?v=20261130";
 import {
   getDatabase, ref, onValue, get, push, update, remove, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import { addStat } from "./stats-write.js?v=20261201";
+import { addStat, ledgerPut } from "./stats-write.js?v=20261201";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -248,11 +265,26 @@ try {
 /* ---- 내 작업(공정·구분): 이 기기에 기억, 구분 기본값은 회원 소속 ---- */
 const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } };
 const lsSet = (k,v) => { try { localStorage.setItem(k, v); } catch(e){} };
-const work = { process: lsGet("mc.process"), category: lsGet("mc.category") || myTeam };
+const work = { no: lsGet("mc.no"), process: lsGet("mc.process"), category: lsGet("mc.category") || myTeam, reason: "정상", qty: 1 };
+let noToProc = {};
 function renderWork(){
+  document.getElementById("wNo").value = work.no;
   document.getElementById("wProc").value = work.process;
+  document.getElementById("wQty").value = work.qty;
   document.querySelectorAll("#wCat button").forEach(b => b.classList.toggle("on", b.dataset.c === work.category));
+  document.querySelectorAll("#wReason button").forEach(b => b.classList.toggle("on", b.dataset.r === work.reason));
 }
+// 넘버를 적으면 그 넘버로 청구된 공정을 자동으로 채움
+document.getElementById("wNo").oninput = e => {
+  work.no = e.target.value.trim(); lsSet("mc.no", work.no);
+  const p = noToProc[work.no.toUpperCase()];
+  if (p) { work.process = p; lsSet("mc.process", p); document.getElementById("wProc").value = p; document.getElementById("workBar").classList.remove("need"); }
+};
+document.querySelectorAll("#wReason button").forEach(b => b.onclick = () => { work.reason = b.dataset.r; renderWork(); });
+const setQty = n => { work.qty = Math.max(1, Math.min(999, Math.round(Number(n) || 1))); document.getElementById("wQty").value = work.qty; };
+document.getElementById("wMinus").onclick = () => setQty(work.qty - 1);
+document.getElementById("wPlus").onclick = () => setQty(work.qty + 1);
+document.getElementById("wQty").onchange = e => setQty(e.target.value);
 document.getElementById("wProc").oninput = e => { work.process = e.target.value.trim(); lsSet("mc.process", work.process); document.getElementById("workBar").classList.remove("need"); };
 document.querySelectorAll("#wCat button").forEach(b => b.onclick = () => {
   work.category = work.category === b.dataset.c ? "" : b.dataset.c; lsSet("mc.category", work.category); renderWork();
@@ -260,9 +292,12 @@ document.querySelectorAll("#wCat button").forEach(b => b.onclick = () => {
 renderWork();
 // 공정 목록: 자재청구에 쓰인 공정 + 내가 쓴 공정
 get(ref(db, "materialRequests/items")).then(snap => {
-  const set = new Set(Object.values(snap.val() || {}).map(r => r && r.process).filter(Boolean));
+  const all = Object.values(snap.val() || {}).filter(Boolean);
+  const set = new Set(all.map(r => r.process).filter(Boolean));
   if (work.process) set.add(work.process);
   document.getElementById("wProcList").innerHTML = [...set].sort().map(v => `<option value="${esc(v)}">`).join("");
+  all.forEach(r => { if (r.no && r.process) noToProc[String(r.no).trim().toUpperCase()] = r.process; });
+  document.getElementById("wNoList").innerHTML = Object.keys(noToProc).sort().map(v => `<option value="${esc(v)}">`).join("");
 }).catch(() => {});
 
 /* ---- 상태 ---- */
@@ -331,7 +366,8 @@ function render(){
     const reqs = requestsData[it.id] || {};
     const totalPending = Object.values(reqs).reduce((s,r)=>s+(Number(r&&r.count)||0),0);
     const myCount = Number(reqs[username] && reqs[username].count) || 0;
-    const low = (Number(it.qty)||0) <= LOW_STOCK;
+    const hasStd = it.minQty !== undefined && it.minQty !== null && it.minQty !== "";
+    const low = (Number(it.qty)||0) <= (hasStd ? Number(it.minQty) : LOW_STOCK);
 
     const mine = myCount>0
       ? `<span class="mine">내 소모 <b style="color:var(--amber-text)">${myCount}</b>
@@ -345,7 +381,7 @@ function render(){
         ? `<div class="mgr-pending">` + workers.map(([w,r])=>`
             <div class="mgr-req">
               <span class="w">${esc(w)}</span> <span class="n">×${Number(r.count)||0}</span>
-              <span class="work-tag">${r.process ? esc(r.process) + (r.category ? " · " + esc(r.category) : " · 구분 없음") : "공정 없음"}</span>
+              <span class="work-tag">${r.process ? (r.no ? esc(r.no) + " · " : "") + esc(r.process) + (r.category ? " · " + esc(r.category) : " · 구분 없음") + (r.reason && r.reason !== "정상" ? " · " + esc(r.reason) : "") : "공정 없음"}</span>
               <button class="mini ok" data-act="confirm" data-id="${it.id}" data-w="${esc(w)}">확인·감산</button>
               <button class="mini rej" data-act="reject" data-id="${it.id}" data-w="${esc(w)}">반려</button>
             </div>`).join("") + `</div>`
@@ -353,6 +389,7 @@ function render(){
       mgrCell = `<td>${reqRows}
         <div class="mgr-item">
           <button class="mini edit" data-act="edit" data-id="${it.id}">재고수정</button>
+          <button class="mini edit" data-act="std" data-id="${it.id}">기준</button>
           <button class="mini del" data-act="delitem" data-id="${it.id}">삭제</button>
         </div></td>`;
     }
@@ -361,7 +398,7 @@ function render(){
       <td class="c-seq">${idx+1}</td>
       <td class="c-mono">${esc(it.stockNo)}</td>
       <td class="c-mono">${esc(it.partNo)}</td>
-      <td class="c-qty">${Number(it.qty)||0}<span class="unit">${esc(it.unit||"")}</span>${low?'<span class="low-badge">저재고</span>':''}</td>
+      <td class="c-qty">${Number(it.qty)||0}<span class="unit">${esc(it.unit||"")}</span>${low?'<span class="low-badge">저재고</span>':''}${hasStd?`<span class="std">최소 ${Number(it.minQty)} · 조달 ${Number(it.leadDays)||0}일</span>`:''}</td>
       <td><div class="pending"><span class="num">${totalPending}</span>${sparkline(it.id)}</div></td>
       <td><button class="consume-btn" data-act="consume" data-id="${it.id}">소모</button>${mine}</td>
       ${mgrCell}
@@ -376,6 +413,7 @@ function render(){
       else if(act==="confirm") confirmConsume(id,w);
       else if(act==="reject") rejectConsume(id,w);
       else if(act==="edit") editStock(id);
+      else if(act==="std") editStd(id);
       else if(act==="delitem") deleteItem(id);
     };
   });
@@ -399,14 +437,16 @@ async function consumeItem(id){
     const bar = document.getElementById("workBar");
     bar.classList.add("need"); bar.scrollIntoView({ behavior:"smooth", block:"center" });
     document.getElementById("wProc").focus();
-    alert("위 '내 작업'에 공정을 먼저 적어 주세요. (자재 분석에 쓰입니다)");
+    alert("위 '내 작업'에 넘버 또는 공정을 먼저 적어 주세요. (자재 분석에 쓰입니다)");
     return;
   }
+  const n = work.qty, reason = work.reason;
   try{
     await runTransaction(ref(db, `${MC}/requests/${id}/${username}`),
-      n => ({ count: ((n && n.count) || 0) + 1, updatedAt: Date.now(),
-              firstAt: (n && n.firstAt) || Date.now(),
-              process: work.process, category: work.category || "" }));
+      cur => ({ count: ((cur && cur.count) || 0) + n, updatedAt: Date.now(),
+              firstAt: (cur && cur.firstAt) || Date.now(),
+              no: work.no || "", process: work.process, category: work.category || "", reason }));
+    work.reason = "정상"; setQty(1); renderWork();       // 다음 소모는 다시 정상·1개
   }catch(e){ console.error("소모 오류:", e); alert("소모 처리 실패: "+e.message); }
 }
 async function cancelItem(id){
@@ -434,10 +474,14 @@ async function confirmConsume(id, worker){
       return item;
     });
     await remove(ref(db, `${MC}/requests/${id}/${worker}`));
-    await push(ref(db, `${MC}/history`), {
+    const hr = await push(ref(db, `${MC}/history`), {
       itemId:id, stockNo:it.stockNo, partNo:it.partNo, worker, qty:c, approver:username, timestamp:Date.now(),
-      process: rq.process || "", category: rq.category || "", requestedAt: rq.firstAt || rq.updatedAt || null
+      no: rq.no || "", process: rq.process || "", category: rq.category || "", reason: rq.reason || "",
+      requestedAt: rq.firstAt || rq.updatedAt || null
     });
+    // 원장 한 줄 (기체별·공정×사람 분석용) — id 는 이력 키와 같게 (원장 복원과 겹치지 않음)
+    if (rq.process) await ledgerPut(db, "h" + hr.key, { k:"use", ts: rq.firstAt || rq.updatedAt || Date.now(), no: rq.no, process: rq.process,
+      pn: it.partNo, cat: rq.category, unit: it.unit, qty: c, user: worker, reason: rq.reason || "" });
     // 자재 분석 요약(stats)에 소모로 더함 — 공정이 없는 예전 대기 건은 건너뜀. 소모일 = 처음 누른 날
     if (rq.process) await addStat(db, { kind:"use", ts: rq.firstAt || rq.updatedAt || Date.now(), process: rq.process,
       pn: it.partNo, category: rq.category, unit: it.unit, qty: c, user: worker }, +1);
@@ -464,6 +508,28 @@ async function editStock(id){
     await update(ref(db, `${MC}/items/${id}`), { qty:n });
     await recordLog("MATERIAL_EDIT_STOCK", { itemId:id, stockNo:it.stockNo, from:Number(it.qty)||0, to:n });
   }catch(e){ console.error("재고수정 오류:", e); alert("수정 실패: "+e.message); }
+}
+// 재청구 예측용 기준: 최소 재고 · 조달 기간(일). 비우면 기준 삭제
+async function editStd(id){
+  if(!canManage) return;
+  const it = itemsData[id]; if(!it) return;
+  const a = prompt(`'${it.stockNo}/${it.partNo}' 최소 재고 (이 아래로 내려가면 저재고·주문 필요)\n비우면 기준을 지웁니다.`, it.minQty ?? "");
+  if(a===null) return;
+  if(a.trim()===""){
+    try{ await update(ref(db, `${MC}/items/${id}`), { minQty:null, leadDays:null }); await recordLog("MATERIAL_EDIT_STD", { itemId:id, cleared:true }); }
+    catch(e){ alert("수정 실패: "+e.message); }
+    return;
+  }
+  const minQty = parseInt(a,10);
+  if(isNaN(minQty) || minQty<0){ alert("0 이상의 숫자를 입력하세요."); return; }
+  const b = prompt("조달 기간 (주문해서 들어오기까지 며칠)", it.leadDays ?? 14);
+  if(b===null) return;
+  const leadDays = parseInt(b,10);
+  if(isNaN(leadDays) || leadDays<0 || leadDays>365){ alert("0~365 사이 숫자를 입력하세요."); return; }
+  try{
+    await update(ref(db, `${MC}/items/${id}`), { minQty, leadDays });
+    await recordLog("MATERIAL_EDIT_STD", { itemId:id, stockNo:it.stockNo, minQty, leadDays });
+  }catch(e){ console.error("기준 수정 오류:", e); alert("수정 실패: "+e.message); }
 }
 async function deleteItem(id){
   if(!canManage) return;

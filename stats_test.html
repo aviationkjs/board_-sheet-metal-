@@ -44,9 +44,9 @@
 
     <div class="container">
         <div class="hint">
-            자재 분석 화면을 만들고 확인하기 위한 <strong>가짜 월별 요약(2026년 1월~11월)</strong>입니다.
-            <strong>stats_test</strong> 위치에만 들어가고, 실데이터(<strong>stats</strong>)와 자재청구·자재소모 기록은 건드리지 않습니다.<br>
-            작업자는 테스트A~H, PN 은 <strong>T-</strong> 로 시작합니다. 다시 넣으면 통째로 덮어써서 중복되지 않습니다.
+            자재 분석 화면을 확인하기 위한 <strong>가짜 자료 v2 (2026년 1월~11월, 원장 1,000줄 이상)</strong>입니다.
+            <strong>stats_test</strong> 위치에만 들어가고, 실데이터와 자재청구·자재소모 기록은 건드리지 않습니다.<br>
+            작업자 테스트A~L(12명), 공정 8개, 기체 K101~K110(넘버 예: K103-040), PN 은 <strong>T-</strong> 로 시작합니다. 다시 넣으면 통째로 덮어씁니다.
         </div>
 
         <h2>현재 상태</h2>
@@ -58,6 +58,35 @@
                 <button class="btn btn-danger" id="clearBtn" disabled>테스트 데이터 지우기</button>
                 <a class="btn" href="analytics.html" style="text-decoration: none;">자재 분석 화면 보기 →</a>
             </div>
+        </div>
+
+        <h2>넘버 → 기체 규칙</h2>
+        <div class="hint">넘버 하나 = 기체 1대의 공정 1개. 넘버에서 기체를 어떻게 알아낼지 정합니다. 연결표에 적힌 넘버는 규칙보다 우선합니다. 바꾸면 분석 화면에 바로 반영됩니다(지난 기록 포함).</div>
+        <div class="card">
+            <div class="actions" style="margin-top:0;align-items:center">
+                <select class="btn" id="acMode">
+                    <option value="sep">구분자 앞부분</option>
+                    <option value="prefix">앞에서 몇 자리</option>
+                    <option value="map">연결표만</option>
+                </select>
+                <label class="muted">구분자 <input class="field" id="acSep" maxlength="3" style="width:56px" value="-"></label>
+                <label class="muted">자리 수 <input class="field" id="acLen" type="number" min="1" max="20" style="width:64px" value="4"></label>
+            </div>
+            <div class="status-sub">연결표 (한 줄에 하나: <code>넘버 = 기체</code>)</div>
+            <textarea class="field" id="acMap" rows="4" style="width:100%;height:auto;padding:8px;font-family:inherit" placeholder="예) 2611-07 = K105"></textarea>
+            <div class="status-sub" id="acPreview"></div>
+            <div class="actions"><button class="btn btn-primary" id="acSave">규칙 저장</button></div>
+        </div>
+
+        <h2>원장 복원 (실데이터, 여러 번 해도 같음)</h2>
+        <div class="hint">
+            '공정 × 사람'·'기체별' 탭은 원장(한 건 = 한 줄)을 읽습니다. 남아 있는 청구, 로그에 남은 지난 청구(취소·삭제 제외), 공정이 적힌 소모 이력으로 원장을 채웁니다.
+            같은 청구·이력은 같은 자리에 덮어쓰므로 두 번 눌러도 두 배가 되지 않습니다.
+        </div>
+        <div class="card">
+            <div class="status-line" id="lgStatus"><span class="muted">확인 중...</span></div>
+            <div class="status-sub" id="lgSub"></div>
+            <div class="actions"><button class="btn btn-primary" id="lgBtn" disabled>원장 복원</button></div>
         </div>
 
         <h2>과거 청구 복원 (실데이터, 한 번만)</h2>
@@ -87,7 +116,7 @@
         <div class="hint">그래프가 제대로 그려지는지 확인하려고 일부러 넣은 패턴입니다.</div>
         <div class="table-wrapper">
             <table>
-                <thead><tr><th>공정</th><th>PN</th><th>구분</th><th>단위</th><th>무늬</th></tr></thead>
+                <thead><tr><th>어디</th><th>심어 둔 무늬 → 확인할 그래프</th></tr></thead>
                 <tbody id="planBody"></tbody>
             </table>
         </div>
@@ -98,7 +127,10 @@
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261201";
-        import { PLAN, makeEvents, buildStats, summarize } from "./stats-test-gen.js?v=20261201";
+        import { PLAN, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261201";
+        import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261201";
+        import { planLedger } from "./stats-backfill.js?v=20261201";
+        import { ledgerRow } from "./stats-write.js?v=20261201";
         import { STATS_ROOT, STATS_VERSION } from "./stats-keys.js?v=20261201";
         import { planBackfill, applyEvents } from "./stats-backfill.js?v=20261201";
 
@@ -134,14 +166,15 @@
         }
 
         /* 미리보기 (DB 와 무관하게 이 기기에서 계산) */
-        const events = makeEvents();
+        const ledgerRows = makeLedger();
+        const events = toEvents(ledgerRows);
         const months = summarize(events);
         const tot = months.reduce((s, [, v]) => ({ req: s.req + v.req, use: s.use + v.use }), { req: 0, use: 0 });
-        $('previewHint').textContent = `${months.length}개월 · 청구 ${tot.req}건 · 소모 ${tot.use}건 (단위가 섞여 있어 수량 합계는 참고용)`;
+        $('previewHint').textContent = `${months.length}개월 · 원장 ${ledgerRows.length}줄 (청구 ${tot.req} · 소모 ${tot.use}) · 단위가 섞여 있어 수량 합계는 참고용`;
         $('monthBody').innerHTML = months.map(([m, v]) =>
             `<tr><td>${m}</td><td class="num">${v.req}</td><td class="num">${v.reqQty}</td><td class="num">${v.use}</td><td class="num">${v.useQty}</td></tr>`).join('');
         $('planBody').innerHTML = PLAN.map(p =>
-            `<tr><td>${esc(p.process)}</td><td>${esc(p.pn)}</td><td>${esc(p.cat)}</td><td>${esc(p.unit)}</td><td class="muted">${esc(p.note)}</td></tr>`).join('');
+            `<tr><td>${esc(p.what)}</td><td class="muted">${esc(p.note)}</td></tr>`).join('');
 
         /* 현재 상태 */
         async function loadStatus() {
@@ -150,7 +183,7 @@
                 const snap = await get(ref(db, STATS_TEST_ROOT + '/info'));
                 const info = snap.val();
                 if (info) {
-                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>묶음 ${info.groups}개</span>`;
+                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>묶음 ${info.groups}개 · ${info.version === TEST_VERSION ? 'v2 (원장 포함)' : '예전 v1 — 다시 넣어 주세요'}</span>`;
                     $('statusSub').textContent = `넣은 사람 ${info.createdBy} · ${fmt(info.createdAt)}`;
                     $('seedBtn').textContent = '테스트 데이터 다시 넣기 (덮어쓰기)';
                     $('clearBtn').disabled = false;
@@ -173,9 +206,12 @@
             $('seedBtn').disabled = true;
             try {
                 const data = buildStats(events, currentUser);
+                data.info.version = TEST_VERSION;
+                data.ledger = ledgerTree(ledgerRows);
+                data.items = makeItems();
                 await set(ref(db, STATS_TEST_ROOT), data);
-                await recordLog('STATS_TEST_SEED', { groups: data.info.groups, events: events.length });
-                alert(`넣었습니다. (묶음 ${data.info.groups}개)`);
+                await recordLog('STATS_TEST_SEED', { groups: data.info.groups, rows: ledgerRows.length, version: TEST_VERSION });
+                alert(`넣었습니다. (원장 ${ledgerRows.length}줄 · 묶음 ${data.info.groups}개)`);
             } catch (e) {
                 console.error(e);
                 alert('넣기 실패: ' + e.message + '\nFirebase 규칙에 stats_test 를 게시했는지 확인하세요.');
@@ -244,8 +280,85 @@
             loadBackfill();
         };
 
+        /* ---------- 넘버 → 기체 규칙 ---------- */
+        let cfg = {}, sampleNos = [];
+        function readForm() {
+            const map = {};
+            $('acMap').value.split('\n').forEach(line => {
+                const m = line.split('=');
+                if (m.length === 2 && m[0].trim() && m[1].trim()) map[safeKey(m[0])] = m[1].trim().slice(0, 20);
+            });
+            return { acMode: $('acMode').value, acSep: $('acSep').value || '-', acLen: Math.min(20, Math.max(1, Number($('acLen').value) || 4)), map };
+        }
+        function preview() {
+            const c = readForm();
+            $('acPreview').textContent = sampleNos.length
+                ? '미리보기: ' + sampleNos.slice(0, 8).map(n => `${n} → ${acOf(n, c) || '(모름)'}`).join(' · ')
+                : '미리보기: 아직 넘버가 적힌 청구가 없습니다. (예: K103-040 → ' + (acOf('K103-040', c) || '(모름)') + ')';
+        }
+        ['acMode', 'acSep', 'acLen', 'acMap'].forEach(id => $(id).addEventListener('input', preview));
+        async function loadCfg() {
+            try {
+                cfg = (await get(ref(db, CONFIG_PATH))).val() || {};
+                $('acMode').value = cfg.acMode || 'sep';
+                $('acSep').value = cfg.acSep || '-';
+                $('acLen').value = cfg.acLen || 4;
+                $('acMap').value = Object.entries(cfg.map || {}).map(([k, v]) => `${k} = ${v}`).join('\n');
+                const items = (await get(ref(db, 'materialRequests/items'))).val() || {};
+                sampleNos = [...new Set(Object.values(items).map(r => r && r.no).filter(Boolean))];
+            } catch (e) { console.error(e); }
+            preview();
+        }
+        $('acSave').onclick = async () => {
+            const c = readForm();
+            try {
+                await set(ref(db, CONFIG_PATH), { ...c, map: Object.keys(c.map).length ? c.map : null,
+                    ledgerBackfillAt: cfg.ledgerBackfillAt || null, updatedAt: Date.now() });
+                await recordLog('ANALYTICS_AC_RULE', { mode: c.acMode, sep: c.acSep, len: c.acLen, map: Object.keys(c.map).length });
+                alert('규칙을 저장했습니다.');
+                loadCfg();
+            } catch (e) { alert('저장 실패: ' + e.message); }
+        };
+
+        /* ---------- 원장 복원 ---------- */
+        let lgRows = [];
+        async function loadLedgerPlan() {
+            $('lgBtn').disabled = true;
+            try {
+                const [logs, items, hist, mcItems] = await Promise.all(['logs', 'materialRequests/items', 'materialConsumption/history', 'materialConsumption/items']
+                    .map(p => get(ref(db, p)).then(s => s.val())));
+                lgRows = planLedger(logs, items, hist, mcItems);
+                const req = lgRows.filter(r => r.k === 'req').length, use = lgRows.length - req;
+                const done = cfg.ledgerBackfillAt ? ` · 마지막 복원 ${fmt(cfg.ledgerBackfillAt)}` : '';
+                $('lgStatus').innerHTML = lgRows.length ? `<span class="badge badge-info">원장에 넣을 줄 ${lgRows.length}개</span>` : `<span class="badge">넣을 기록 없음</span>`;
+                $('lgSub').textContent = `청구 ${req} · 소모 ${use}${done}`;
+                $('lgBtn').disabled = !lgRows.length;
+            } catch (e) { console.error(e); $('lgStatus').innerHTML = '<span class="badge badge-error">확인 실패</span>'; $('lgSub').textContent = e.message; }
+        }
+        $('lgBtn').onclick = async () => {
+            if (!confirm(`원장에 ${lgRows.length}줄을 넣을까요? (같은 기록은 덮어씀)`)) return;
+            $('lgBtn').disabled = true;
+            try {
+                const patch = {};
+                lgRows.forEach(({ id, ...r }) => { const row = ledgerRow(r); patch[ledgerPath('', row.ts, id).slice(1)] = row; });
+                const keys = Object.keys(patch);
+                for (let i = 0; i < keys.length; i += 300) {           // 300줄씩 나눠 씀
+                    const part = {}; keys.slice(i, i + 300).forEach(k => { part[k] = patch[k]; });
+                    await update(ref(db, LEDGER_ROOT), part);
+                    $('lgSub').textContent = `넣는 중... ${Math.min(i + 300, keys.length)} / ${keys.length}`;
+                }
+                const now = Date.now();
+                await update(ref(db, CONFIG_PATH), { ledgerBackfillAt: now, updatedAt: now });
+                cfg.ledgerBackfillAt = now;
+                await recordLog('LEDGER_BACKFILL', { rows: keys.length });
+                alert(`원장에 ${keys.length}줄을 넣었습니다.`);
+            } catch (e) { console.error(e); alert('복원 실패: ' + e.message); }
+            loadLedgerPlan();
+        };
+
         loadStatus();
         loadBackfill();
+        loadCfg().then(loadLedgerPlan);
     </script>
 </body>
 </html>
