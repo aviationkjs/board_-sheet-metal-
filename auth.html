@@ -206,9 +206,22 @@
 
         .forgot-hint {
             text-align: center;
-            color: var(--color-text-secondary);
-            font-size: var(--font-size-sm);
-            margin-top: var(--spacing-4);
+            color: var(--color-error);
+            background: var(--color-error-muted);
+            border: 2px solid var(--color-error);
+            border-radius: var(--radius-element);
+            font-size: 26px;
+            font-weight: 800;
+            line-height: 1.35;
+            padding: var(--spacing-3) var(--spacing-4);
+            margin-bottom: var(--spacing-4);
+        }
+
+        .forgot-hint small {
+            display: block;
+            font-size: 17px;
+            font-weight: 700;
+            margin-top: 4px;
         }
 
         @media (max-width: 600px) {
@@ -223,6 +236,11 @@
         <div class="brand-mark" aria-hidden="true">성능</div>
         <h1>성능기골 스티커 보드</h1>
         <p>아이디와 PIN으로 접속하세요</p>
+
+        <div class="forgot-hint" role="alert">
+            PIN을 잊으셨나요?
+            <small>관리자에게 초기화를 요청하세요.</small>
+        </div>
 
         <div class="info-text" id="infoText">
             아이디와 4자리 PIN을 입력하세요.<br>
@@ -253,9 +271,6 @@
             <button class="btn-primary" id="submitBtn">접속</button>
         </div>
 
-        <div class="forgot-hint">
-            PIN을 잊으셨나요? 관리자에게 초기화를 요청하세요.
-        </div>
     </div>
 
     <script type="module">
