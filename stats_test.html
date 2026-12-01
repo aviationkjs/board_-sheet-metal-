@@ -33,6 +33,15 @@
         td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
         .muted { color: var(--color-text-secondary); }
         h2 + .hint { margin-top: calc(-1 * var(--spacing-2)); }
+        .set-grid { display: grid; gap: var(--spacing-2); }
+        .set-opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; text-align: left; border: 1.5px solid var(--color-border-emphasized);
+            background: var(--color-background-surface); color: var(--color-text-primary); border-radius: var(--radius-element); padding: 10px 12px; cursor: pointer; font-family: inherit; }
+        .set-opt b { font-size: var(--font-size-base); }
+        .set-opt span { grid-column: 2; color: var(--color-text-secondary); font-size: var(--font-size-sm); line-height: 18px; }
+        .set-opt .no { grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--color-neutral); font-weight: 700; }
+        .set-opt.on { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent-muted); }
+        .set-opt.on .no { background: var(--color-accent); color: var(--color-on-accent); }
+        .set-opt .cur { font-size: 11px; color: var(--color-text-success); font-weight: 700; margin-left: 6px; }
     </style>
 </head>
 <body>
@@ -44,9 +53,14 @@
 
     <div class="container">
         <div class="hint">
-            자재 분석 화면을 확인하기 위한 <strong>가짜 자료 v2 (2026년 1월~11월, 원장 1,000줄 이상)</strong>입니다.
-            <strong>stats_test</strong> 위치에만 들어가고, 실데이터와 자재청구·자재소모 기록은 건드리지 않습니다.<br>
-            작업자 테스트A~L(12명), 공정 8개, 기체 K101~K110(넘버 예: K103-040), PN 은 <strong>T-</strong> 로 시작합니다. 다시 넣으면 통째로 덮어씁니다.
+            자재 분석 화면을 확인하기 위한 <strong>가짜 자료 (2026년 1월~11월)</strong>입니다. 특징이 다른 <strong>세트 3가지</strong> 중 하나를 골라 넣으면,
+            분석 화면과 AI 인사이트가 그 세트로 바뀝니다. 다른 세트를 넣으면 통째로 덮어씁니다.<br>
+            <strong>stats_test</strong> 위치에만 들어가고, 실데이터와 자재청구·자재소모 기록은 건드리지 않습니다. 작업자는 테스트A~L, PN 은 <strong>T-</strong> 로 시작합니다.
+        </div>
+
+        <h2>세트 고르기</h2>
+        <div class="card">
+            <div class="set-grid" id="setGrid"></div>
         </div>
 
         <h2>현재 상태</h2>
@@ -119,7 +133,7 @@
             </table>
         </div>
 
-        <h2>심어 둔 무늬 — PN별</h2>
+        <h2>고른 세트의 특징</h2>
         <div class="hint">그래프가 제대로 그려지는지 확인하려고 일부러 넣은 패턴입니다.</div>
         <div class="table-wrapper">
             <table>
@@ -134,7 +148,7 @@
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261201";
-        import { PLAN, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261201";
+        import { TEST_SETS, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261201";
         import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261201";
         import { planLedger } from "./stats-backfill.js?v=20261201";
         import { ledgerRow } from "./stats-write.js?v=20261201";
@@ -173,16 +187,28 @@
             } catch (e) { console.error('로그 기록 오류:', e); }
         }
 
-        /* 미리보기 (DB 와 무관하게 이 기기에서 계산) */
-        const ledgerRows = makeLedger();
-        const events = toEvents(ledgerRows);
-        const months = summarize(events);
-        const tot = months.reduce((s, [, v]) => ({ req: s.req + v.req, use: s.use + v.use }), { req: 0, use: 0 });
-        $('previewHint').textContent = `${months.length}개월 · 원장 ${ledgerRows.length}줄 (청구 ${tot.req} · 소모 ${tot.use}) · 단위가 섞여 있어 수량 합계는 참고용`;
-        $('monthBody').innerHTML = months.map(([m, v]) =>
-            `<tr><td>${m}</td><td class="num">${v.req}</td><td class="num">${v.reqQty}</td><td class="num">${v.use}</td><td class="num">${v.useQty}</td></tr>`).join('');
-        $('planBody').innerHTML = PLAN.map(p =>
-            `<tr><td>${esc(p.what)}</td><td class="muted">${esc(p.note)}</td></tr>`).join('');
+        /* 세트 고르기 + 미리보기 (DB 와 무관하게 이 기기에서 계산) */
+        let setNo = 1, curSet = 0, ledgerRows = [], events = [];
+        try { setNo = Number(localStorage.getItem('stats_test.set')) || 1; } catch (e) {}
+        function renderSets() {
+            $('setGrid').innerHTML = Object.entries(TEST_SETS).map(([no, t]) => `<button class="set-opt${Number(no) === setNo ? ' on' : ''}" data-no="${no}">
+                <i class="no">${no}</i><b>${esc(t.name)}${Number(no) === curSet ? '<em class="cur">지금 들어 있음</em>' : ''}</b><span>${esc(t.desc)}</span></button>`).join('');
+            document.querySelectorAll('.set-opt').forEach(b => b.onclick = () => { setNo = Number(b.dataset.no); try { localStorage.setItem('stats_test.set', String(setNo)); } catch (e) {} previewSet(); });
+        }
+        function previewSet() {
+            ledgerRows = makeLedger(setNo);
+            events = toEvents(ledgerRows);
+            const months = summarize(events);
+            const tot = months.reduce((s, [, v]) => ({ req: s.req + v.req, use: s.use + v.use }), { req: 0, use: 0 });
+            $('previewHint').textContent = `세트 ${setNo} '${TEST_SETS[setNo].name}' · ${months.length}개월 · 원장 ${ledgerRows.length}줄 (청구 ${tot.req} · 소모 ${tot.use}) · 단위가 섞여 있어 수량 합계는 참고용`;
+            $('monthBody').innerHTML = months.map(([m, v]) =>
+                `<tr><td>${m}</td><td class="num">${v.req}</td><td class="num">${v.reqQty}</td><td class="num">${v.use}</td><td class="num">${v.useQty}</td></tr>`).join('');
+            $('planBody').innerHTML = TEST_SETS[setNo].plan.map(([what, note]) =>
+                `<tr><td>${esc(what)}</td><td class="muted">${esc(note)}</td></tr>`).join('');
+            $('seedBtn').textContent = `세트 ${setNo} '${TEST_SETS[setNo].name}' 넣기${curSet ? ' (덮어쓰기)' : ''}`;
+            renderSets();
+        }
+        previewSet();
 
         /* 현재 상태 */
         async function loadStatus() {
@@ -191,16 +217,17 @@
                 const snap = await get(ref(db, STATS_TEST_ROOT + '/info'));
                 const info = snap.val();
                 if (info) {
-                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>묶음 ${info.groups}개 · ${info.version === TEST_VERSION ? 'v2 (원장 포함)' : '예전 v1 — 다시 넣어 주세요'}</span>`;
+                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>${info.set ? `세트 ${info.set} '${esc(info.setName || '')}'` : '세트 1'} · 묶음 ${info.groups}개${info.version === TEST_VERSION ? '' : ' · 예전 v1 — 다시 넣어 주세요'}</span>`;
                     $('statusSub').textContent = `넣은 사람 ${info.createdBy} · ${fmt(info.createdAt)}`;
-                    $('seedBtn').textContent = '테스트 데이터 다시 넣기 (덮어쓰기)';
+                    curSet = info.set || 1;
                     $('clearBtn').disabled = false;
                 } else {
                     $('status').innerHTML = `<span class="badge">테스트 데이터 없음</span>`;
                     $('statusSub').textContent = '아직 넣지 않았거나 지운 상태입니다.';
-                    $('seedBtn').textContent = '테스트 데이터 넣기';
+                    curSet = 0;
                 }
                 $('seedBtn').disabled = false;
+                previewSet();
             } catch (e) {
                 console.error(e);
                 $('status').innerHTML = `<span class="badge badge-error">읽기 실패</span>`;
@@ -210,16 +237,18 @@
         }
 
         $('seedBtn').onclick = async () => {
-            if (!confirm(`stats_test 에 테스트 자료(2026-01~11)를 넣을까요?\n이미 있으면 통째로 덮어씁니다. 실데이터는 그대로입니다.`)) return;
+            if (!confirm(`세트 ${setNo} '${TEST_SETS[setNo].name}'(2026-01~11)를 넣을까요?\n이미 있으면 통째로 덮어씁니다. 실데이터는 그대로입니다.`)) return;
             $('seedBtn').disabled = true;
             try {
                 const data = buildStats(events, currentUser);
                 data.info.version = TEST_VERSION;
+                data.info.set = setNo;
+                data.info.setName = TEST_SETS[setNo].name;
                 data.ledger = ledgerTree(ledgerRows);
-                data.items = makeItems();
+                data.items = makeItems(setNo);
                 await set(ref(db, STATS_TEST_ROOT), data);
-                await recordLog('STATS_TEST_SEED', { groups: data.info.groups, rows: ledgerRows.length, version: TEST_VERSION });
-                alert(`넣었습니다. (원장 ${ledgerRows.length}줄 · 묶음 ${data.info.groups}개)`);
+                await recordLog('STATS_TEST_SEED', { set: setNo, groups: data.info.groups, rows: ledgerRows.length, version: TEST_VERSION });
+                alert(`세트 ${setNo} '${TEST_SETS[setNo].name}'를 넣었습니다. (원장 ${ledgerRows.length}줄 · 묶음 ${data.info.groups}개)\n분석 화면을 다시 열면 바뀐 세트로 보입니다.`);
             } catch (e) {
                 console.error(e);
                 alert('넣기 실패: ' + e.message + '\nFirebase 규칙에 stats_test 를 게시했는지 확인하세요.');
