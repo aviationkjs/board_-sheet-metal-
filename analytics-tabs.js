@@ -4,20 +4,20 @@ import * as L from "./analytics-ledger.js?v=20261202b";
 import { REASONS } from "./stats-keys.js?v=20261202b";
 
 export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const nf = v => Number.isInteger(v) ? v.toLocaleString("ko-KR") : v.toLocaleString("ko-KR", { maximumFractionDigits: 1 });
-const C = {
+export const nf = v => Number.isInteger(v) ? v.toLocaleString("ko-KR") : v.toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+export const C = {
   req: "var(--color-border-emphasized)", use: "var(--color-accent)", ink: "var(--color-text-primary)",
   quiet: "var(--color-text-secondary)", grid: "var(--color-border)", warn: "var(--color-text-error)",
   orange: "var(--note-orange-line)", red: "var(--color-error)", surface: "var(--color-background-surface)",
 };
 const REASON_COLOR = { 정상: "var(--color-border-emphasized)", 재작업: "var(--note-orange-line)", 파손: "var(--color-error)", 시험: "var(--note-purple-line)" };
 const CAT_COLOR = { 성능: "var(--color-accent)", 수명: "var(--note-orange-line)", 미분류: "var(--color-border-emphasized)" };
-const T = (x, y, s, o = {}) => `<text class="chart-text"${o.k ? ` data-k="${esc(o.k)}"` : ""} x="${x}" y="${y}" font-size="${o.size || 12}" fill="${o.fill || C.ink}" text-anchor="${o.anchor || "start"}" font-weight="${o.weight || 400}">${esc(s)}</text>`;
+export const T = (x, y, s, o = {}) => `<text class="chart-text"${o.k ? ` data-k="${esc(o.k)}"` : ""} x="${x}" y="${y}" font-size="${o.size || 12}" fill="${o.fill || C.ink}" text-anchor="${o.anchor || "start"}" font-weight="${o.weight || 400}">${esc(s)}</text>`;
 const cut = (s, n) => (s = String(s ?? "")).length > n ? s.slice(0, n - 1) + "…" : s;
-const card = (id, title, sub, body) => `<div class="card" id="${id}" data-k="${id}"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}${body}</div>`;
-const empty = msg => `<div class="empty">${msg}</div>`;
+export const card = (id, title, sub, body) => `<div class="card" id="${id}" data-k="${id}"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}${body}</div>`;
+export const empty = msg => `<div class="empty">${msg}</div>`;
 const legend = items => `<div class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>`;
-const listTable = (head, rows) => `<div class="table-wrapper" style="box-shadow:none;margin-top:12px"><table class="nowrap" style="min-width:0"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ""}>${h.t || h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+export const listTable = (head, rows) => `<div class="table-wrapper" style="box-shadow:none;margin-top:12px"><table class="nowrap" style="min-width:0"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ""}>${h.t || h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 
 /* ===== 공용 히트맵 (I, R) ===== */
 function heatmap(h, W, o) {

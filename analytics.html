@@ -176,10 +176,12 @@
         import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202b";
         import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202b";
-        import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261202b";
+        import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261203";
+        import { cardW, cardY, cardZ } from "./analytics-schedule.js?v=20261203";
+        import { analyze } from "./work-schedule.js?v=20261203";
         import { morph } from "./analytics-motion.js?v=20261202b";
         import { buildInsights } from "./analytics-insight.js?v=20261202b";
-        import { diagnose } from "./analytics-diagnose.js?v=20261202b";
+        import { diagnose } from "./analytics-diagnose.js?v=20261203";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
         const firebaseConfig = {
@@ -208,7 +210,8 @@
         try { const n = Number(localStorage.getItem('analytics.n')); if ([0, 1, 3, 6].includes(n)) st.n = n; } catch (e) {}
         try { const t = localStorage.getItem('analytics.tab'); if (['basic', 'cross', 'ac', 'ins'].includes(t)) st.tab = t; } catch (e) {}
         let data = { stats: null, stats_test: null };
-        let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} };
+        let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} }, tasksBy = { stats: {}, stats_test: {} };
+        let sched = { key: null, S: null };   // 작업 간트 분석은 자료(src)가 바뀔 때만 다시 계산
         // 이름 공개: admin · 자재소모 담당 · 자재청구 담당만 실명, 나머지는 '작업자 n'
         const me = localStorage.getItem('username') || '';
         let canSee = me === 'admin';
@@ -398,6 +401,8 @@
             const range = months.length > 1 ? `${months[0]} ~ ${months.at(-1)}` : months[0];
             const ctx = { rows: pickRows(lrows, months, st.cat), allRows: lrows, months, allMonths: all, metric: st.metric, unit: unitLabel,
                           W, name: NAME, sel: st.sel, range, cat: st.cat, items: itemsBy[st.src], now: Date.now() };
+            if (sched.key !== st.src) sched = { key: st.src, S: analyze(tasksBy[st.src] || {}, lrows, itemsBy[st.src], Date.now()) };
+            ctx.sched = sched.S;
             const A = byProcess(rows, months, st.metric, st.cat);
             const sum = A.reduce((s, o) => ({ req: s.req + o.req, use: s.use + o.use }), { req: 0, use: 0 });
             const cc = catCount(rows, months);
@@ -467,6 +472,7 @@
                 </div>
 
                 ${basicExtra(ctx)}
+                ${cardW(ctx.sched)}
 
                 ${showE ? panel('성능', E) : ''}
                 ${showF ? panel('수명', F) : ''}
@@ -495,7 +501,7 @@
                 </div>`;
 
             else if (st.tab === 'cross') html = crossTab(ctx);
-            else if (st.tab === 'ac') html = aircraftTab(ctx);
+            else if (st.tab === 'ac') html = aircraftTab(ctx) + cardY(ctx.sched, W) + cardZ(ctx.sched, W, NAME);
             else html = insightHtml(ctx, rows, unitLabel);
             morph($('body'), html);
             bind();
@@ -511,7 +517,7 @@
             if (!list.length) return `<div class="card"><div class="empty">진단할 자료가 없습니다.</div></div>`;
             let html = '';
             // ① 진단: 신호를 엮어 무슨 일인지 · 왜일 수 있는지 · 확인할 것 · 할 일
-            const dx = diagnose(list, { name: NAME, rows: ctx.rows }).slice(0, 5);
+            const dx = diagnose(list, { name: NAME, rows: ctx.rows, sched: ctx.sched }).slice(0, 5);
             const li = arr => arr.map(t => `<li>${esc(t)}</li>`).join('');
             html += `<h2 class="dx-h">진단 <span class="muted">${esc(ctx.range || '')} · 원인 후보는 현장 확인용 초안</span></h2>`;
             html += dx.map((d, i) => `<div class="card dx dx-${d.grade}" id="dx-${i}" data-k="dx-${esc(d.id)}-${esc(d.key)}">
@@ -608,9 +614,11 @@
 
         try {
             const val = async p => { try { return (await get(ref(db, p))).val(); } catch (e) { console.warn('읽기 실패', p, e); return null; } };
-            const [real, test, lReal, lTest, cfg, iReal, iTest] = await Promise.all([
+            const [real, test, lReal, lTest, cfg, iReal, iTest, gReal, gTest] = await Promise.all([
                 load(STATS_ROOT).catch(() => []), load(STATS_TEST_ROOT).catch(() => []),
-                val(LEDGER_ROOT), val(LEDGER_TEST_ROOT), val(CONFIG_PATH), val('materialConsumption/items'), val(STATS_TEST_ROOT + '/items')]);
+                val(LEDGER_ROOT), val(LEDGER_TEST_ROOT), val(CONFIG_PATH), val('materialConsumption/items'), val(STATS_TEST_ROOT + '/items'),
+                val('workGantt/tasks'), val(STATS_TEST_ROOT + '/gantt/tasks')]);
+            tasksBy = { [STATS_ROOT]: gReal || {}, [STATS_TEST_ROOT]: gTest || {} };
             data = { [STATS_ROOT]: real, [STATS_TEST_ROOT]: test };
             ledger = { [STATS_ROOT]: flattenLedger(lReal, cfg || {}), [STATS_TEST_ROOT]: flattenLedger(lTest, cfg || {}) };
             itemsBy = { [STATS_ROOT]: iReal || {}, [STATS_TEST_ROOT]: iTest || {} };
