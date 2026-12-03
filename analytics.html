@@ -177,7 +177,7 @@
         import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202b";
         import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261202b";
         import { morph } from "./analytics-motion.js?v=20261202b";
-        import { buildInsights, pickInsights } from "./analytics-insight.js?v=20261202b";
+        import { buildInsights } from "./analytics-insight.js?v=20261202b";
         import { diagnose } from "./analytics-diagnose.js?v=20261202b";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
@@ -507,22 +507,12 @@
             const list = buildInsights({ ...ctx, all: ctx.allRows, unit: unitLabel, canSee, me, users: extra.users, isTest, tab: st.tab, cfg: extra.insCfg,
                 pendingReq: isTest ? ctx.allRows.filter(r => r.k === 'req' && !r.hAt).map(r => ({ ts: r.ts, no: r.no, pn: r.pn })) : extra.pendingReq,
                 pendingUse: isTest ? [] : extra.pendingUse, statsTotal, cyc: cycles(statsRows), now: Date.now() });
-            if (!list.length) return `<div class="card"><div class="empty">문장을 만들 자료가 없습니다.</div></div>`;
-            const p = pickInsights(list, Number(extra.insCfg.perGrade) || undefined);
-            const row = o => `<div class="ins-row" data-k="ins-${esc(o.id)}-${esc(o.target)}"><span class="ins-chip g-${o.grade}">${o.grade}</span>
-                <span>${esc(o.text)}${o.who === 'self' ? ' <span class="ins-me">(나만 보임)</span>' : o.who === 'priv' ? ' <span class="ins-me">(담당자만 보임)</span>' : ''}</span>
-                ${o.go ? `<button class="ins-go" data-go='${esc(JSON.stringify(o.go))}'>근거 →</button>` : '<span></span>'}</div>`;
-            const s1 = p.pinned.find(o => o.id === 'S1');
-            const G = p.byGrade;
-            let html = `<div class="ins" data-k="ins-top">
-                <div class="ins-head"><h2>요약</h2><span class="sub">${esc(ctx.range || '')} · 규칙 기반 · 주의 ${G['주의'].total} · 참고 ${G['참고'].total} · 좋음 ${G['좋음'].total} · 정보 ${G['정보'].total}</span></div>
-                ${isTest ? `<div class="ins-test">테스트 데이터${testInfo && testInfo.set ? ` · 세트 ${testInfo.set} '${esc(testInfo.setName || '')}'` : ''} — 실제 수치가 아니에요.</div>` : ''}
-                ${s1 ? `<div class="ins-sum">${esc(s1.text)}</div>` : ''}
-                ${p.warn ? '' : '<div class="ins-sum">지금 급한 것은 없어요.</div>'}</div>`;
+            if (!list.length) return `<div class="card"><div class="empty">진단할 자료가 없습니다.</div></div>`;
+            let html = '';
             // ① 진단: 신호를 엮어 무슨 일인지 · 왜일 수 있는지 · 확인할 것 · 할 일
             const dx = diagnose(list, { name: NAME, rows: ctx.rows }).slice(0, 5);
             const li = arr => arr.map(t => `<li>${esc(t)}</li>`).join('');
-            html += `<h2 class="dx-h">진단 <span class="muted">신호 ${list.filter(o => o.grade === '주의' || o.grade === '참고').length}개를 엮어 본 해석 · 원인 후보는 현장 확인용 초안</span></h2>`;
+            html += `<h2 class="dx-h">진단 <span class="muted">${esc(ctx.range || '')} · 원인 후보는 현장 확인용 초안</span></h2>`;
             html += dx.map((d, i) => `<div class="card dx dx-${d.grade}" id="dx-${i}" data-k="dx-${esc(d.id)}-${esc(d.key)}">
                 <div class="dx-title"><span class="ins-chip g-${d.grade}">${d.grade}</span><b>${esc(d.title)}</b></div>
                 <div class="dx-sum">${esc(d.summary)}</div>
@@ -532,13 +522,6 @@
                 ${d.actions.length ? `<div class="dx-k">할 일</div><ul class="dx-act">${li(d.actions)}</ul>` : ''}
                 ${d.go ? `<div style="text-align:right"><button class="ins-go" data-go='${esc(JSON.stringify(d.go))}'>근거 그래프 →</button></div>` : ''}
             </div>`).join('');
-            html += `<h2 class="dx-h">신호 <span class="muted">등급마다 최대 ${Number(extra.insCfg.perGrade) || 5}개</span></h2>`;
-            const title = { 주의: '주의 — 지금 확인할 것', 참고: '참고 — 알아 두면 좋은 것', 좋음: '좋음 — 잘 되고 있는 것', 정보: '정보 — 현황' };
-            for (const g of ['주의', '참고', '좋음', '정보']) {
-                const { list: l, total } = G[g];
-                if (!l.length) continue;
-                html += `<div class="card" id="ins-${g}" data-k="ins-g-${g}"><h2>${title[g]} <span class="muted">${l.length}${total > l.length ? ` / ${total}` : ''}</span></h2>${l.map(row).join('')}</div>`;
-            }
             return html;
         }
         function goTo(go) {
