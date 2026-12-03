@@ -14,7 +14,7 @@
     <script src="pwa.js?v=20261124" defer></script>
     <title>성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261124">
-    <link rel="stylesheet" href="style.css?v=20261127">
+    <link rel="stylesheet" href="style.css?v=20261203">
     <script type="module" src="app.js?v=20261130b"></script>
     <script type="module" src="notice.js?v=20261130"></script>
 </head>
@@ -49,7 +49,6 @@
 
                     <div class="drop-divider"></div>
                     <div class="drop-label">학습·쉬어가기</div>
-                    <button id="ganttBtn" class="drop-item" onclick="location.href='gantt.html'">학습 간트차트</button>
                     <button id="ladderBtn" class="drop-item" onclick="location.href='ladder.html'">뽑기 · 조짜기</button>
                     <button id="takryuBtn" class="drop-item" onclick="location.href='takryu.html'">탁류 슈팅게임</button>
 
@@ -65,16 +64,20 @@
         </div>
     </header>
 
-    <nav class="tabs" id="tabs" role="tablist" aria-label="보드 화면">
-        <button class="tab is-on" data-tab="notice" role="tab" aria-selected="true">
-            공지<span class="tab-badge" id="noticeBadge" hidden>0</span>
-        </button>
-        <button class="tab" data-tab="calendar" role="tab" aria-selected="false">달력</button>
-        <button class="tab" data-tab="board" role="tab" aria-selected="false">스티커</button>
-        <span class="tabs-sep" aria-hidden="true"></span>
-        <a class="tab-go" id="removeListBtn" href="remove_list.html">자재소모</a>
-        <a class="tab-go" id="matReqBtn" href="material_request.html">자재청구<span class="tab-badge" id="matReqBadge" hidden>0</span></a>
-        <a class="tab-go" id="analyticsBtn" href="analytics.html">자재분석</a>
+    <nav class="tabs" id="tabs" aria-label="보드 화면">
+        <div class="tabs-row tabs-work" aria-label="작업 바로가기">
+            <a class="tab-go" id="removeListBtn" href="remove_list.html">자재소모</a>
+            <a class="tab-go" id="matReqBtn" href="material_request.html">자재청구<span class="tab-badge" id="matReqBadge" hidden>0</span></a>
+            <a class="tab-go" id="analyticsBtn" href="analytics.html">자재분석</a>
+            <a class="tab-go" id="ganttGoBtn" href="gantt.html">작업간트</a>
+        </div>
+        <div class="tabs-row" role="tablist">
+            <button class="tab is-on" data-tab="notice" role="tab" aria-selected="true">
+                공지<span class="tab-badge" id="noticeBadge" hidden>0</span>
+            </button>
+            <button class="tab" data-tab="calendar" role="tab" aria-selected="false">달력</button>
+            <button class="tab" data-tab="board" role="tab" aria-selected="false">스티커</button>
+        </div>
     </nav>
 
     <main class="main">
