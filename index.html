@@ -14,9 +14,10 @@
     <script src="pwa.js?v=20261124" defer></script>
     <title>성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261124">
-    <link rel="stylesheet" href="style.css?v=20261203">
+    <link rel="stylesheet" href="style.css?v=20261204">
     <script type="module" src="app.js?v=20261130b"></script>
-    <script type="module" src="notice.js?v=20261130"></script>
+    <script type="module" src="notice.js?v=20261204"></script>
+    <script type="module" src="links.js?v=20261204"></script>
 </head>
 <body>
     <header>
@@ -28,6 +29,7 @@
             <button id="addNoticeBtn" class="nav-btn accent" hidden>+ 공지</button>
             <button id="addEventBtn" class="nav-btn accent" hidden>+ 일정</button>
             <button id="addNoteBtn" class="nav-btn accent" hidden>+ 스티커</button>
+            <button id="addLinkBtn" class="nav-btn accent" hidden>+ 자료</button>
             <div class="nav-item">
                 <button id="moreMenuBtn" class="nav-btn icon-btn" title="더보기" aria-label="더보기">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -77,6 +79,7 @@
             </button>
             <button class="tab" data-tab="calendar" role="tab" aria-selected="false">달력</button>
             <button class="tab" data-tab="board" role="tab" aria-selected="false">스티커</button>
+            <button class="tab" data-tab="links" role="tab" aria-selected="false">조달자료</button>
         </div>
     </nav>
 
@@ -109,7 +112,39 @@
 
         <!-- 스티커 (기존 보드) -->
         <div id="board" class="tab-panel" hidden></div>
+
+        <!-- 조달자료: 링크 게시판 (links.js) -->
+        <section id="panelLinks" class="tab-panel" hidden>
+            <div class="lk-bar">
+                <input id="linkSearch" type="search" placeholder="제목 · 메모 · 올린 사람 검색" autocomplete="off">
+                <span class="lk-count" id="linkCount"></span>
+            </div>
+            <div class="lk-list" id="linkList"></div>
+        </section>
     </main>
+
+    <!-- 조달자료 올리기·고치기 -->
+    <dialog id="linkDlg" class="dlg">
+        <form class="dlg-form" id="linkForm" method="dialog">
+            <h2 id="linkDlgTitle">조달자료 올리기</h2>
+            <label class="f"><span>링크 주소</span>
+                <input id="lUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="500" required placeholder="https://…">
+            </label>
+            <label class="f"><span>제목 <i>비우면 주소로</i></span>
+                <input id="lTitle" maxlength="60" placeholder="예) MS20470 리벳 규격서">
+            </label>
+            <label class="f"><span>메모 <i>선택</i></span>
+                <textarea id="lMemo" rows="3" maxlength="200" placeholder="무엇인지, 어디에 쓰는지"></textarea>
+            </label>
+            <p class="dlg-hint" id="lWho"></p>
+            <div class="dlg-actions">
+                <button type="button" class="link-btn danger" id="linkDelete" hidden>삭제</button>
+                <span class="grow"></span>
+                <button type="submit" value="cancel" class="nav-btn" formnovalidate>취소</button>
+                <button type="submit" value="ok" class="nav-btn accent">올리기</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- 공지 작성·수정 -->
     <dialog id="noticeDlg" class="dlg">

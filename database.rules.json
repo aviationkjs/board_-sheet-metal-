@@ -80,6 +80,20 @@
         "$other":    { ".validate": true }
       }
     },
+    "links": {
+      ".read": true,
+      "$id": {
+        ".write": true,
+        ".validate": "newData.hasChildren(['title', 'url', 'author', 'createdAt'])",
+        "title":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+        "url":       { ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https?:\\/\\/.+/)" },
+        "memo":      { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "author":    { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "$other":    { ".validate": false }
+      }
+    },
     "duty":                { ".read": true, ".write": true },
     "logs":                { ".read": true, ".write": true },
     "materialConsumption": { ".read": true, ".write": true },

@@ -1134,3 +1134,72 @@ header {
   .cal-more { display: none; }
   .dlg-form { padding: var(--spacing-4); }
 }
+
+/* ===== 조달자료 (링크 게시판, links.js) ===== */
+#panelLinks { padding: var(--spacing-4) var(--spacing-6) var(--spacing-6); }
+.lk-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  margin-bottom: var(--spacing-3);
+}
+.lk-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-input);
+  outline: none;
+}
+.lk-bar input:focus { border-color: var(--color-accent); }
+.lk-count { font-size: var(--font-size-sm); color: var(--color-text-secondary); white-space: nowrap; }
+
+/* 목록만 따로 아래로 스크롤 (새 글이 맨 위) */
+.lk-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  max-height: calc(100dvh - 250px);
+  min-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 2px;
+}
+.lk {
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-low);
+  padding: var(--spacing-3) var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lk-top { display: flex; align-items: center; gap: var(--spacing-2); min-width: 0; }
+.lk-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-accent);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.lk-title:hover { text-decoration: underline; }
+.lk-host { font-size: var(--font-size-sm); color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-memo { margin: 2px 0 0; font-size: var(--font-size-base); color: var(--color-text-primary); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.lk-meta { display: flex; align-items: center; gap: var(--spacing-2); font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 2px; }
+.lk-meta b { color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
+.lk-meta .grow { flex: 1; }
+
+@media (max-width: 600px) {
+  #panelLinks { padding: var(--spacing-3) var(--spacing-3) var(--spacing-4); }
+  .lk-list { max-height: calc(100dvh - 250px); }
+  .lk { padding: var(--spacing-3); }
+}
