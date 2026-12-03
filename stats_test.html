@@ -55,7 +55,7 @@
         <div class="hint">
             자재 분석 화면을 확인하기 위한 <strong>가짜 자료 (2026년 1월~11월)</strong>입니다. 특징이 다른 <strong>세트 3가지</strong> 중 하나를 골라 넣으면,
             분석 화면과 AI 인사이트가 그 세트로 바뀝니다. 다른 세트를 넣으면 통째로 덮어씁니다.<br>
-            <strong>stats_test</strong> 위치에만 들어가고, 실데이터와 자재청구·자재소모 기록은 건드리지 않습니다. 작업자는 테스트A~L, PN 은 <strong>T-</strong> 로 시작합니다.
+            <strong>stats_test</strong> 위치에만 들어가고(작업 간트 가짜 일정 포함), 실데이터와 자재청구·자재소모 기록은 건드리지 않습니다. 작업자는 테스트A~L, PN 은 <strong>T-</strong> 로 시작합니다.
         </div>
 
         <h2>세트 고르기</h2>
@@ -148,7 +148,7 @@
         import { authReady } from "./auth-ready.js?v=20261130";
         import { getDatabase, ref, get, set, update, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202b";
-        import { TEST_SETS, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION } from "./stats-test-gen.js?v=20261202b";
+        import { TEST_SETS, makeLedger, toEvents, ledgerTree, makeItems, buildStats, summarize, TEST_VERSION, makeGantt } from "./stats-test-gen.js?v=20261203";
         import { CONFIG_PATH, LEDGER_ROOT, acOf, safeKey, ledgerPath } from "./stats-keys.js?v=20261202b";
         import { planLedger } from "./stats-backfill.js?v=20261202b";
         import { ledgerRow } from "./stats-write.js?v=20261202b";
@@ -200,7 +200,8 @@
             events = toEvents(ledgerRows);
             const months = summarize(events);
             const tot = months.reduce((s, [, v]) => ({ req: s.req + v.req, use: s.use + v.use }), { req: 0, use: 0 });
-            $('previewHint').textContent = `세트 ${setNo} '${TEST_SETS[setNo].name}' · ${months.length}개월 · 원장 ${ledgerRows.length}줄 (청구 ${tot.req} · 소모 ${tot.use}) · 단위가 섞여 있어 수량 합계는 참고용`;
+            const gN = Object.keys(makeGantt(setNo, ledgerRows)).length;
+            $('previewHint').textContent = `세트 ${setNo} '${TEST_SETS[setNo].name}' · ${months.length}개월 · 원장 ${ledgerRows.length}줄 (청구 ${tot.req} · 소모 ${tot.use}) · 작업 간트 ${gN}개 · 단위가 섞여 있어 수량 합계는 참고용`;
             $('monthBody').innerHTML = months.map(([m, v]) =>
                 `<tr><td>${m}</td><td class="num">${v.req}</td><td class="num">${v.reqQty}</td><td class="num">${v.use}</td><td class="num">${v.useQty}</td></tr>`).join('');
             $('planBody').innerHTML = TEST_SETS[setNo].plan.map(([what, note]) =>
@@ -217,7 +218,7 @@
                 const snap = await get(ref(db, STATS_TEST_ROOT + '/info'));
                 const info = snap.val();
                 if (info) {
-                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>${info.set ? `세트 ${info.set} '${esc(info.setName || '')}'` : '세트 1'} · 묶음 ${info.groups}개${info.version === TEST_VERSION ? '' : ' · 예전 v1 — 다시 넣어 주세요'}</span>`;
+                    $('status').innerHTML = `<span class="badge badge-warning">테스트 데이터 있음</span><span>${info.set ? `세트 ${info.set} '${esc(info.setName || '')}'` : '세트 1'} · 묶음 ${info.groups}개${info.version === TEST_VERSION ? '' : ` · 예전 v${info.version || 1} — 다시 넣어 주세요 (작업 간트 없음)`}</span>`;
                     $('statusSub').textContent = `넣은 사람 ${info.createdBy} · ${fmt(info.createdAt)}`;
                     curSet = info.set || 1;
                     $('clearBtn').disabled = false;
@@ -246,6 +247,7 @@
                 data.info.setName = TEST_SETS[setNo].name;
                 data.ledger = ledgerTree(ledgerRows);
                 data.items = makeItems(setNo);
+                data.gantt = { tasks: makeGantt(setNo, ledgerRows) };   // v3: 작업 간트 (앞으로 들어올 기체 2대 포함)
                 await set(ref(db, STATS_TEST_ROOT), data);
                 await recordLog('STATS_TEST_SEED', { set: setNo, groups: data.info.groups, rows: ledgerRows.length, version: TEST_VERSION });
                 alert(`세트 ${setNo} '${TEST_SETS[setNo].name}'를 넣었습니다. (원장 ${ledgerRows.length}줄 · 묶음 ${data.info.groups}개)\n분석 화면을 다시 열면 바뀐 세트로 보입니다.`);

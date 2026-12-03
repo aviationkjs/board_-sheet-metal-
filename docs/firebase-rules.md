@@ -3,6 +3,8 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-03 — 작업 간트(17~22단계).** 학습 간트 `gantt` 경로를 지우고 `workGantt`(작업 간트 계획·실적 버튼)와 `stats_test/gantt`(가짜 간트)를 추가했습니다. **머지 전에 먼저 게시**하세요. 게시 뒤 콘솔 데이터 탭에서 남아 있는 `gantt` 노드(학습 자료)를 지우면 깔끔합니다.
+
 > **2026-12-02 (2) — 테스트 세트 3가지** `stats_test/info` 에 `set`·`setName` 추가. 세트를 넣기 전에 다시 게시하세요.
 
 > **2026-12-02 — AI 인사이트 기준값** `analyticsConfig/insight` 추가. 데이터 관리 화면에서 기준을 저장하려면 다시 게시하세요 (게시 전에도 인사이트는 기본값으로 나옴).
@@ -274,6 +276,31 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
           "$other":   { ".validate": false }
         }
       },
+      "gantt": {
+        "tasks": {
+          "$id": {
+            ".validate": "newData.hasChildren(['no', 'ac', 'process', 'start', 'days'])",
+            "no":        { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9-]{1,20}$/)" },
+            "ac":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+            "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 10" },
+            "cat":       { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+            "start":     { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+            "days":      { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 365" },
+            "buf":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60" },
+            "order":     { ".validate": "newData.isNumber()" },
+            "deps": {
+              "$d": { ".validate": "$d.length <= 30 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 365" }
+            },
+            "hold":      { ".validate": "newData.val() === '자재' || newData.val() === '공구' || newData.val() === '인력' || newData.val() === '결함발견' || newData.val() === '서류' || newData.val() === '기타' || newData.val() === ''" },
+            "startAt":   { ".validate": "newData.isNumber()" },
+            "doneAt":    { ".validate": "newData.isNumber()" },
+            "kitAt":     { ".validate": "newData.isNumber()" },
+            "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "updatedAt": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
       "$other": { ".validate": false }
     },
     "ledger": {
@@ -315,26 +342,47 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
       "updatedAt": { ".validate": "newData.isNumber()" },
       "$other":  { ".validate": false }
     },
+    "workGantt": {
+      ".read": true,
+      "tasks": {
+        "$id": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['no', 'ac', 'process', 'start', 'days'])",
+          "no":        { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9-]{1,20}$/)" },
+          "ac":        { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+          "process":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 10" },
+          "cat":       { ".validate": "newData.val() === '성능' || newData.val() === '수명' || newData.val() === ''" },
+          "start":     { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "days":      { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 365" },
+          "buf":       { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60" },
+          "order":     { ".validate": "newData.isNumber()" },
+          "deps": {
+            "$d": { ".validate": "$d.length <= 30 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 365" }
+          },
+          "hold":      { ".validate": "newData.val() === '자재' || newData.val() === '공구' || newData.val() === '인력' || newData.val() === '결함발견' || newData.val() === '서류' || newData.val() === '기타' || newData.val() === ''" },
+          "startAt":   { ".validate": "newData.isNumber()" },
+          "doneAt":    { ".validate": "newData.isNumber()" },
+          "kitAt":     { ".validate": "newData.isNumber()" },
+          "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      },
+      "settings": {
+        ".write": true,
+        "std": {
+          "$proc": { ".validate": "$proc.length <= 10 && newData.isNumber() && newData.val() >= 1 && newData.val() <= 60" }
+        },
+        "skipWeekend": { ".validate": "newData.isBoolean()" },
+        "$other": { ".validate": false }
+      },
+      "$other": { ".validate": false }
+    },
     "takryu_scores": {
       ".read": true,
       "$key": {
         ".write": "root.child('users').child($key).exists()"
       }
-    },
-    "gantt": {
-      ".read": true,
-      ".write": true,
-      "tasks": {
-        "$id": {
-          "name":  { ".validate": "newData.isString() && newData.val().length <= 20" },
-          "start": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
-          "days":  { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 365" },
-          "order": { ".validate": "!newData.exists() || newData.isNumber()" },
-          "color": { ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 9)" },
-          "$other": { ".validate": true }
-        }
-      },
-      "$other": { ".validate": true }
     },
     "drill_rows": {
       ".read": true,

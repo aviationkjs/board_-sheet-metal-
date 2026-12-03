@@ -2,13 +2,14 @@
 // 원장(한 건 = 한 줄) 1,000줄 이상을 만들고, 월별 요약과 재고 기준 품목도 그 원장에서 계산합니다.
 // 같은 씨앗(SEED)이면 몇 번을 만들어도 똑같은 자료가 나옵니다.
 import { STATS_VERSION, groupKey, userKey, ymd, normCategory, normProcess } from "./stats-keys.js?v=20261202b";
+import { ymdOf, workAdd, workDiff, addDays, isWeekend, template, taskId, DEFAULT_STD, PROC_CAT } from "./gantt-engine.js?v=20261203";
 
 const SEED = 20261202;
 const START = Date.parse("2026-01-01T00:00:00+09:00");
 const END   = Date.parse("2026-11-30T23:59:59+09:00");
 const DAY = 864e5;
 
-export const TEST_VERSION = 2;
+export const TEST_VERSION = 3;   // v3: 작업 간트(gantt) 함께
 export const PROCS = { "010": "성능", "020": "수명", "030": "성능", "040": "수명", "050": "성능", "060": "수명", "070": "성능", "080": "수명" };
 export const TEST_USERS = {
   성능: ["테스트A", "테스트B", "테스트C", "테스트D", "테스트E", "테스트F"],
@@ -53,7 +54,7 @@ export const TEST_SETS = {
   2: {
     name: "문제 많은 현장", seed: 77, aircraft: 12,
     desc: "주의 문장이 많이 뜨는 세트 — 쌓임·재작업·느린 처리·입력 누락이 겹친 현장",
-    conc: { "070": ["테스트D", 0.85], "030": ["테스트A", 0.75], "060": ["테스트K", 0.8] }, lowUsers: ["테스트B", "테스트J", "테스트F", "테스트H"], ratio: [0.6, 1.5],
+    conc: { "070": ["테스트D", 0.85], "030": ["테스트A", 0.75], "060": ["테스트K", 0.8] }, lowUsers: ["테스트B", "테스트J", "테스트F", "테스트H"], low: [0.3, 0.15], ratio: [0.6, 1.5],
     rework: { base: [0.20, 0.10, 0.05], "030": [0.40, 0.12], "040": [0.35, 0.10] }, lead: [3, 20], slow: { "060": [10, 30], "020": [8, 25] }, unhandled: 0.18,
     uncls: 0.15, noNo: 0.3, skew: 0.6, monthEnd: 0.35, hot: [["K103", "030", 4], ["K107", "040", 4], ["K109", "060", 3]],
     spikes: [{ proc: "050", n: 30 }, { proc: "020", n: 25 }, { proc: "060", n: 25, user: "테스트K", useOnly: true }, { proc: "010", n: 15, user: "테스트B" }], noise: 3,
@@ -70,7 +71,7 @@ export const TEST_SETS = {
     ],
   },
   3: {
-    name: "안정된 현장", seed: 33, aircraft: 4,
+    name: "안정된 현장", seed: 33, aircraft: 16,
     desc: "좋은 신호 위주 세트 — 주의 문장이 거의 없을 때 화면이 어떻게 보이는지 볼 때",
     conc: {}, lowUsers: [], ratio: [0.97, 1.03],
     rework: { base: [0.02, 0.01, 0.01] }, lead: [0, 2], slow: {}, unhandled: 0,
@@ -134,6 +135,7 @@ export function makeLedger(setNo = 1) {
   const conc = proc => P.conc[proc] && r() < P.conc[proc][1] ? P.conc[proc][0] : null;
 
   if (P.stable) {
+    let rwk = 0;
     // 안정 세트: 공정마다 매주 한 번 고르게 청구하고, 청구한 만큼 바로 씀. 기체는 차례로 돌아가며.
     Object.entries(PROCS).forEach(([proc, pcat], pi) => {
       for (let w = 0; w < 48; w++) {
@@ -141,9 +143,11 @@ export function makeLedger(setNo = 1) {
         if (ts > END - 3 * DAY) break;
         const p = PNS[(pi + w) % 4], qty = 40;
         const user = TEST_USERS[pcat][(pi + w) % TEST_USERS[pcat].length];
-        const ac = aircraft[w % aircraft.length], no = `${ac}-${proc}`;
+        const ai = Math.floor((w - Math.floor(pi / 2)) / 3);              // v3: 3주씩 한 기체, 공정 두 개씩 1주 차이로 이어 받음
+        if (ai < 0 || ai >= aircraft.length) continue;
+        const ac = aircraft[ai], no = `${ac}-${proc}`;
         rows.push({ id: id(), k: "req", ts, no, process: proc, pn: p.pn, cat: pcat, unit: p.unit, qty, user, reason: "", hAt: ts + DAY, res: "FMS" });
-        rows.push({ id: id(), k: "use", ts: ts + 2 * DAY, no, process: proc, pn: p.pn, cat: pcat, unit: p.unit, qty, user, reason: r() < 0.03 ? "재작업" : "정상" });
+        rows.push({ id: id(), k: "use", ts: ts + 2 * DAY, no, process: proc, pn: p.pn, cat: pcat, unit: p.unit, qty, user, reason: ++rwk % 33 === 0 ? "재작업" : "정상" });   // 3% 를 사람마다 고르게
       }
     });
     return rows.sort((a, b) => a.ts - b.ts);
@@ -157,9 +161,11 @@ export function makeLedger(setNo = 1) {
       const hot = P.hot.find(h => h[0] === ac && h[1] === proc);
       if (hot) reqN *= hot[2];
       for (let i = 0; i < reqN; i++) {
-        const ts = monthEnd(workday(ws + Math.floor(r() * (we - ws))));
-        if (ts > END) continue;
+        // v3: 공정마다 입고 기간의 다른 구간에서 (010 → 080 계단식으로 겹침) — 작업 간트 막대가 실제 일정처럼 보이게
         const pi = Object.keys(PROCS).indexOf(proc);
+        const L = we - ws, w0 = ws + L * pi / 10, wl = L * 0.3;
+        const ts = monthEnd(workday(w0 + Math.floor(r() * wl)));
+        if (ts > END) continue;
         const p = hot ? PNS[int(0, 1)] : P.stable ? PNS[(pi + i) % 4] : pickPn();     // 안정 세트: 공정마다 같은 PN 묶음
         const user = conc(proc) || (P.stable ? TEST_USERS[pcat][(pi + i) % TEST_USERS[pcat].length] : pick(people(pcat)));
         const cat = r() < P.uncls ? "" : pcat;
@@ -171,7 +177,7 @@ export function makeLedger(setNo = 1) {
         if (hAt <= END && r() >= P.unhandled) { req.hAt = hAt; const x = r(); req.res = x < 0.5 ? "FMS" : x < 0.8 ? "IR" : "BS"; }
         rows.push(req);
         // 소모: 청구 수량 × 비율을 1~3번에 나눠, 대부분 청구한 사람이
-        const ratio = P.lowUsers.includes(user) ? 0.45 + r() * 0.15 : P.ratio[0] + r() * (P.ratio[1] - P.ratio[0]);
+        const ratio = P.lowUsers.includes(user) ? (P.low || [0.45, 0.15])[0] + r() * (P.low || [0.45, 0.15])[1] : P.ratio[0] + r() * (P.ratio[1] - P.ratio[0]);
         let left = Math.max(1, Math.round(qty * ratio));
         const parts = Math.min(left, int(1, 3));
         for (let j = 0; j < parts; j++) {
@@ -231,7 +237,7 @@ export function makeItems(setNo = 1) {
     i7: { partNo: "T-NUT-08",       stockNo: "S-007", qty: 80,   unit: "EA" },                       // 기준 없는 품목
   };
   if (setNo === 2) {                       // 재고가 바닥: 최소 아래·지금 주문
-    base.i1.qty = 350; base.i2.qty = 300; base.i3.qty = 120; base.i4.qty = 160; base.i5.qty = 18;
+    base.i1.qty = 220; base.i2.qty = 300; base.i3.qty = 60; base.i4.qty = 160; base.i5.qty = 18;
   }
   if (setNo === 3) {                       // 두세 달 쓸 만큼 넉넉한 재고, 안 쓰는 품목 없음
     base.i1.qty = 1800; base.i2.qty = 1500; base.i3.qty = 900; base.i4.qty = 800;
@@ -276,4 +282,51 @@ export function summarize(events) {
     s[e.kind + "Qty"] += e.qty;
   }
   return Object.entries(m).sort(([a], [b]) => a.localeCompare(b));
+}
+
+// ===== 작업 간트 (v3) — 원장에서 거꾸로 만듦: 실적 = 넘버별 첫·마지막 소모, 계획 = 세트 특징만큼 짧게 =====
+// 앞으로 6주 안에 들어올 기체 2대는 '계획'만 (키트·D-14 게이트 확인용). now 기준이라 언제 넣어도 미래.
+export function makeGantt(setNo = 1, rows = makeLedger(setNo), now = Date.now()) {
+  const P = TEST_SETS[setNo] || TEST_SETS[1];
+  const r = rng(P.seed + 7);
+  const int = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const pick = arr => arr[Math.floor(r() * arr.length)];
+  const hot = no => P.hot.some(([ac, proc]) => no === `${ac}-${proc}`);
+  const uses = new Map();
+  for (const x of rows) if (x.k === "use" && /^K\d{3}-0[1-8]0$/.test(x.no || "")) { if (!uses.has(x.no)) uses.set(x.no, []); uses.get(x.no).push(x.ts); }
+  const tasks = {};
+  let outsideLeft = setNo === 2 ? 2 : 0;
+  for (const [no, list] of [...uses.entries()].sort()) {
+    list.sort((a, b) => a - b);
+    const [ac, proc] = no.split("-");
+    const f = list[0], l = list.at(-1);
+    let aS = ymdOf(f); while (isWeekend(aS)) aS = addDays(aS, -1);   // 주말에 시작한 실적은 계획을 금요일로
+    const aE = ymdOf(l);
+    const aDays = Math.max(1, workDiff(aS, aE) + 1);
+    let d = 0, hold = "", buf = 0;
+    if (setNo === 3) { buf = Math.min(2, aDays - 1); d = 0; }
+    else if (setNo === 2) { if (hot(no)) { d = int(5, 10); hold = "자재"; } else if (r() < 0.35) { d = int(1, 4); hold = pick(["자재", "인력", "결함발견", "공구", ""]); } }
+    else { if (hot(no)) { d = 6; hold = "결함발견"; } else if (r() < 0.2) { d = int(2, 3); hold = pick(["인력", "결함발견", "공구"]); } }
+    const days = Math.max(1, aDays - d - buf + (setNo === 3 && r() < 0.5 ? 1 : 0));
+    const t = { no, ac, process: proc, cat: PROC_CAT[proc] || "", start: aS, days, order: Number(proc) / 10, startAt: f, by: "테스트", updatedAt: now };
+    if (buf) t.buf = buf;
+    if (hold && days + buf < aDays) t.hold = hold;
+    if (setNo === 3 || now - l > 5 * 864e5) t.doneAt = l;   // 최근까지 쓴 건 진행 중 (안정 세트는 완료 버튼까지 잘 누름)
+    if (t.doneAt && outsideLeft && list.length >= 3) { t.doneAt = l - 6 * 864e5; outsideLeft--; }   // 일정 밖 소모(G5) 확인용
+    const kitP = setNo === 3 ? 1 : setNo === 1 ? 0.7 : 0.25;
+    if (r() < kitP) t.kitAt = f - 3 * 864e5;
+    tasks[taskId(ac, proc)] = t;
+  }
+  // 앞으로 들어올 기체 2대
+  const today = ymdOf(now);
+  const next = n => `K${101 + P.aircraft + n}`;
+  const futures = [[next(0), workAdd(today, 3)], [next(1), workAdd(today, setNo === 2 ? 4 : 10)]];   // 문제 세트: 두 대가 붙어서 들어옴 → 재고 부족
+  futures.forEach(([ac, start], i) => {
+    const tpl = template(ac, start, DEFAULT_STD, { buf: setNo === 3 ? 1 : 0, by: "테스트", now });
+    for (const [id, t] of Object.entries(tpl)) {
+      if (setNo === 3 || (setNo === 1 && i === 0 && t.order === 0)) t.kitAt = now - 864e5;
+      tasks[id] = t;
+    }
+  });
+  return tasks;
 }

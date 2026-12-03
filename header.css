@@ -103,3 +103,39 @@ header {
     display: none;
   }
 }
+
+/* ===== 작업 바로가기 줄 (work-nav.js) ===== */
+.work-nav {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  background: var(--color-background-surface);
+  border-bottom: 1px solid var(--color-border-emphasized);
+}
+.work-nav a {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 8px;
+  background: var(--color-background-subtle);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.work-nav a:hover { background: var(--color-hover); }
+.work-nav a.is-on {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+@media (max-width: 600px) {
+  .work-nav { padding: 8px 10px; gap: 6px; }
+  .work-nav a { padding: 0 8px; font-size: 13px; }
+}
