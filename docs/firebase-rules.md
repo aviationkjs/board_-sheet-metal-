@@ -3,6 +3,7 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-04 — 인력·공구 테스트 데이터(v4).** `tools`(자동 공구통 기록: items · log · need), `events` 에 `type`·`people`, 작업일정 작업에 `crew`·`need`, `stats_test` 아래 `tools`·`events`·`duty` 를 추가했습니다. **머지 전에 먼저 게시**하세요.
 > **2026-12-04 — 조달자료 링크 게시판.** `links/{id}` = { title, url(http/https), memo, cat(카탈로그·견적·기타), author(바꿀 수 없음), createdAt, updatedAt } 를 추가했습니다. **머지 전에 먼저 게시**하세요.
 
 > **2026-12-03 — 작업 간트(17~22단계).** 학습 간트 `gantt` 경로를 지우고 `workGantt`(작업 간트 계획·실적 버튼)와 `stats_test/gantt`(가짜 간트)를 추가했습니다. **머지 전에 먼저 게시**하세요. 게시 뒤 콘솔 데이터 탭에서 남아 있는 `gantt` 노드(학습 자료)를 지우면 깔끔합니다.
@@ -116,6 +117,8 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         "author":    { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
         "createdAt": { ".validate": "newData.isNumber()" },
         "updatedAt": { ".validate": "newData.isNumber()" },
+        "type":      { ".validate": "newData.val() === '일반' || newData.val() === '휴가' || newData.val() === '반차' || newData.val() === '교육' || newData.val() === '출장' || newData.val() === '당직' || newData.val() === '부재'" },
+        "people":    { "$n": { ".validate": "$n.length <= 40 && newData.val() === true" } },
         "$other":    { ".validate": true }
       }
     },
@@ -311,6 +314,10 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
             "hold":      { ".validate": "newData.val() === '자재' || newData.val() === '공구' || newData.val() === '인력' || newData.val() === '결함발견' || newData.val() === '서류' || newData.val() === '기타' || newData.val() === ''" },
             "startAt":   { ".validate": "newData.isNumber()" },
             "doneAt":    { ".validate": "newData.isNumber()" },
+            "crew": {
+              "$u": { ".validate": "$u.length <= 40 && newData.val() === true" }
+            },
+            "need": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
             "kitAt":     { ".validate": "newData.isNumber()" },
             "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
             "updatedAt": { ".validate": "newData.isNumber()" },
@@ -318,6 +325,53 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
           }
         }
       },
+      "tools": {
+        "items": {
+          "$id": {
+            ".validate": "$id.length <= 20 && newData.hasChildren(['name', 'kind'])",
+            "name":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+            "kind":   { ".validate": "newData.val() === '일반' || newData.val() === '교정' || newData.val() === '특수' || newData.val() === '키트'" },
+            "box":    { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "calDue": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+            "$other": { ".validate": false }
+          }
+        },
+        "log": {
+          "$id": {
+            ".validate": "$id.length <= 40 && newData.hasChildren(['ts', 'toolId', 'outBy'])",
+            "ts":     { ".validate": "newData.isNumber()" },
+            "toolId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+            "outBy":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "inBy":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "work":   { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "endTs":  { ".validate": "newData.isNumber()" },
+            "box":    { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "$other": { ".validate": false }
+          }
+        },
+        "need": {
+          "$proc": {
+            "$tool": { ".validate": "$proc.length <= 10 && $tool.length <= 20 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 20" }
+          }
+        },
+        "$other": { ".validate": false }
+      },
+      "events": {
+        "$id": {
+          ".validate": "newData.hasChildren(['title', 'date'])",
+          "title":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "date":      { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "endDate":   { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "color":     { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "type":      { ".validate": "newData.val() === '일반' || newData.val() === '휴가' || newData.val() === '반차' || newData.val() === '교육' || newData.val() === '출장' || newData.val() === '당직' || newData.val() === '부재'" },
+          "people":    { "$n": { ".validate": "$n.length <= 40 && newData.val() === true" } },
+          "author":    { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "createdAt": { ".validate": "newData.isNumber()" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": false }
+        }
+      },
+      "duty": { ".validate": "newData.hasChildren(['members'])" },
       "$other": { ".validate": false }
     },
     "ledger": {
@@ -379,6 +433,10 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
           "hold":      { ".validate": "newData.val() === '자재' || newData.val() === '공구' || newData.val() === '인력' || newData.val() === '결함발견' || newData.val() === '서류' || newData.val() === '기타' || newData.val() === ''" },
           "startAt":   { ".validate": "newData.isNumber()" },
           "doneAt":    { ".validate": "newData.isNumber()" },
+          "crew": {
+            "$u": { ".validate": "$u.length <= 40 && newData.val() === true" }
+          },
+          "need": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
           "kitAt":     { ".validate": "newData.isNumber()" },
           "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
           "updatedAt": { ".validate": "newData.isNumber()" },
@@ -392,6 +450,39 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         },
         "skipWeekend": { ".validate": "newData.isBoolean()" },
         "$other": { ".validate": false }
+      },
+      "$other": { ".validate": false }
+    },
+    "tools": {
+      ".read": true,
+      ".write": true,
+      "items": {
+        "$id": {
+          ".validate": "$id.length <= 20 && newData.hasChildren(['name', 'kind'])",
+          "name":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "kind":   { ".validate": "newData.val() === '일반' || newData.val() === '교정' || newData.val() === '특수' || newData.val() === '키트'" },
+          "box":    { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "calDue": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)" },
+          "$other": { ".validate": false }
+        }
+      },
+      "log": {
+        "$id": {
+          ".validate": "$id.length <= 40 && newData.hasChildren(['ts', 'toolId', 'outBy'])",
+          "ts":     { ".validate": "newData.isNumber()" },
+          "toolId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+          "outBy":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "inBy":   { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "work":   { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "endTs":  { ".validate": "newData.isNumber()" },
+          "box":    { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "$other": { ".validate": false }
+        }
+      },
+      "need": {
+        "$proc": {
+          "$tool": { ".validate": "$proc.length <= 10 && $tool.length <= 20 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 20" }
+        }
       },
       "$other": { ".validate": false }
     },

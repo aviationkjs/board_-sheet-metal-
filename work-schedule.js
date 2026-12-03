@@ -1,4 +1,4 @@
-// 작업 간트 × 자재 원장 분석 (G1~G5, 진단 X11~X14). 화면 없음 — 간트 화면과 자재 분석이 같이 씁니다.
+// 작업일정 × 자재 원장 분석 (G1~G5, 진단 X11~X14). 화면 없음 — 간트 화면과 자재 분석이 같이 씁니다.
 // 실적은 [시작][완료] 버튼 시각이 있으면 그것을, 없으면 원장의 그 넘버 첫·마지막 소모일을 씁니다.
 import { normPn, normProcess } from "./stats-keys.js?v=20261202b";
 import { DAY, ymdOf, toNum, workAdd, workDiff, diffDays, planEnd, bufEnd, criticalSet, addDays, tsOf } from "./gantt-engine.js?v=20261203";
@@ -212,7 +212,7 @@ export function scheduleDx(S) {
       summary: `${risk.length}개 작업의 키트 준비율이 95% 아래예요. ${short.length ? `부족: ${short.map(p => `${p.pn} ${p.short}${p.unit}`).join(", ")}` : ""}`,
       evidence: risk.slice(0, 4).map(o => ev("주의", `${o.no} · ${o.start} 시작 · 준비율 ${Math.round(o.kit.ready * 100)}%`)),
       causes: ["다음 작업 자재를 일정 기준으로 미리 보지 않음", "재고가 최소 재고 근처"],
-      checks: ["작업 간트 → 막대를 눌러 키트 목록 확인", "현장·개인 보관 중인 남은 자재"],
+      checks: ["작업일정 → 막대를 눌러 키트 목록 확인", "현장·개인 보관 중인 남은 자재"],
       actions: ["키트 목록 그대로 오늘 청구", "준비가 끝나면 막대에서 [키트 준비] 누르기"],
       go: { tab: "basic", card: "cardW" }, score: 3 * (3 + Math.min(3, risk.length)) });
   }
@@ -224,7 +224,7 @@ export function scheduleDx(S) {
       summary: slip.slice(0, 3).map(a => `${a.ac} ${a.slip}일`).join(", ") + " 늦어질 것으로 보여요.",
       evidence: crit.slice(0, 4).map(o => ev("주의", `${o.no} ${o.a.delay}일 지연 (주경로)`)),
       causes: ["앞 공정 지연이 뒤 공정에 그대로 전파", "주경로 공정에 인력·자재가 먼저 배정되지 않음"],
-      checks: ["작업 간트의 굵은 테두리(주경로) 막대", "뒤 공정 중 앞당길 수 있는 준비 작업"],
+      checks: ["작업일정의 굵은 테두리(주경로) 막대", "뒤 공정 중 앞당길 수 있는 준비 작업"],
       actions: ["주경로 공정에 인력·자재 먼저 배정", "뒤 공정 자재를 지금 키트로 준비해 착수 지연 막기"],
       go: { tab: "ac", card: "cardY" }, score: 3 * (2 + Math.min(3, slip.length)) });
   }

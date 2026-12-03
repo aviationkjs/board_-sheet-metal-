@@ -16,7 +16,7 @@
     <title>자재 분석 - 성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261116">
     <link rel="stylesheet" href="header.css?v=20261203">
-<script src="work-nav.js?v=20261203" defer></script>
+<script src="work-nav.js?v=20261204" defer></script>
     <link rel="stylesheet" href="pages.css?v=20261116">
     <style>
         .test-banner {
@@ -177,11 +177,11 @@
         import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202b";
         import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202b";
         import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261203";
-        import { cardW, cardY, cardZ } from "./analytics-schedule.js?v=20261203";
-        import { analyze } from "./work-schedule.js?v=20261203";
+        import { cardW, cardY, cardZ } from "./analytics-schedule.js?v=20261204";
+        import { analyze } from "./work-schedule.js?v=20261204";
         import { morph } from "./analytics-motion.js?v=20261202b";
         import { buildInsights } from "./analytics-insight.js?v=20261202b";
-        import { diagnose } from "./analytics-diagnose.js?v=20261203";
+        import { diagnose } from "./analytics-diagnose.js?v=20261204";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
         const firebaseConfig = {
@@ -211,7 +211,7 @@
         try { const t = localStorage.getItem('analytics.tab'); if (['basic', 'cross', 'ac', 'ins'].includes(t)) st.tab = t; } catch (e) {}
         let data = { stats: null, stats_test: null };
         let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} }, tasksBy = { stats: {}, stats_test: {} };
-        let sched = { key: null, S: null };   // 작업 간트 분석은 자료(src)가 바뀔 때만 다시 계산
+        let sched = { key: null, S: null };   // 작업일정 분석은 자료(src)가 바뀔 때만 다시 계산
         // 이름 공개: admin · 자재소모 담당 · 자재청구 담당만 실명, 나머지는 '작업자 n'
         const me = localStorage.getItem('username') || '';
         let canSee = me === 'admin';

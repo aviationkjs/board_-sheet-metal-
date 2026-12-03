@@ -2,7 +2,7 @@
 // 신호(인사이트)는 analytics-insight.js 가 만들고, 여기서는 그 신호들의 조합만 봅니다. 외부 AI 없음.
 // 원인 후보·할 일 문장은 현장 지식으로 계속 다듬을 초안입니다.
 import { normPn } from "./stats-keys.js?v=20261202b";
-import { scheduleDx } from "./work-schedule.js?v=20261203";
+import { scheduleDx } from "./work-schedule.js?v=20261204";
 
 const pct = v => Math.round(v * 100);
 const r1 = v => Math.round(v * 10) / 10;
@@ -158,7 +158,7 @@ export function diagnose(ins, ctx) {
       go: dq[0].go });
   }
 
-  /* 11~14. 작업 간트 × 자재 (일정 지연·키트·주경로·버퍼) */
+  /* 11~14. 작업일정 × 자재 (일정 지연·키트·주경로·버퍼) */
   for (const c of scheduleDx(ctx.sched)) out.push(c);
 
   // 아무 진단도 없으면 안정 상태 한 줄
