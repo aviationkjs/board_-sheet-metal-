@@ -1,5 +1,6 @@
 /*
- * 공지 · 달력 — 대문(index.html)의 탭 3개(공지 / 달력 / 스티커)를 담당합니다.
+ * 공지 · 달력 — 대문(index.html)의 탭(공지 / 달력 / 스티커 / 조달자료) 전환과 공지·달력을 담당합니다.
+ * 조달자료 목록은 links.js 가 맡습니다.
  * 스티커 보드 자체는 기존 app.js가 그대로 맡고 있어 이 파일은 손대지 않습니다.
  * Firebase 설정은 다른 단일 페이지들(remove_list.html, gantt.html …)과 같은 방식으로 각자 가집니다.
  */
@@ -92,10 +93,12 @@ function setTab(name) {
   $("panelNotice").hidden   = name !== "notice";
   $("panelCalendar").hidden = name !== "calendar";
   $("board").hidden         = name !== "board";
+  $("panelLinks").hidden    = name !== "links";
 
   $("addNoticeBtn").hidden = !(name === "notice" && canManage);
   $("addEventBtn").hidden  = name !== "calendar";          // 일정 등록은 전원
   $("addNoteBtn").hidden   = name !== "board";
+  $("addLinkBtn").hidden   = name !== "links";            // 조달자료 올리기는 전원
   $("noticeBar").hidden    = !(name === "notice" && canManage);
 }
 
