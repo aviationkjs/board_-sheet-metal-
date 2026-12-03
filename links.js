@@ -35,7 +35,7 @@ const when = ts => {
 };
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } };
 const NEW_MS = 3 * 864e5;                              // 3일 안에 올라온 글은 '새 글'
-export const CATS = ["규격서", "카탈로그", "견적", "공문", "기타"];
+export const CATS = ["카탈로그", "견적", "기타"];   // 예전 분류(규격서·공문)로 올라온 글은 기타로 보임
 let catOn = "전체";
 
 let links = {};

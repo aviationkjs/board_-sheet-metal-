@@ -3,7 +3,7 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
-> **2026-12-04 — 조달자료 링크 게시판.** `links/{id}` = { title, url(http/https), memo, cat(규격서·카탈로그·견적·공문·기타), author(바꿀 수 없음), createdAt, updatedAt } 를 추가했습니다. **머지 전에 먼저 게시**하세요.
+> **2026-12-04 — 조달자료 링크 게시판.** `links/{id}` = { title, url(http/https), memo, cat(카탈로그·견적·기타), author(바꿀 수 없음), createdAt, updatedAt } 를 추가했습니다. **머지 전에 먼저 게시**하세요.
 
 > **2026-12-03 — 작업 간트(17~22단계).** 학습 간트 `gantt` 경로를 지우고 `workGantt`(작업 간트 계획·실적 버튼)와 `stats_test/gantt`(가짜 간트)를 추가했습니다. **머지 전에 먼저 게시**하세요. 게시 뒤 콘솔 데이터 탭에서 남아 있는 `gantt` 노드(학습 자료)를 지우면 깔끔합니다.
 
@@ -127,7 +127,7 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
         "title":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
         "url":       { ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https?:\\/\\/.+/)" },
         "memo":      { ".validate": "newData.isString() && newData.val().length <= 200" },
-        "cat":       { ".validate": "newData.val() === '규격서' || newData.val() === '카탈로그' || newData.val() === '견적' || newData.val() === '공문' || newData.val() === '기타'" },
+        "cat":       { ".validate": "newData.val() === '카탈로그' || newData.val() === '견적' || newData.val() === '기타'" },
         "author":    { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
         "createdAt": { ".validate": "newData.isNumber()" },
         "updatedAt": { ".validate": "newData.isNumber()" },

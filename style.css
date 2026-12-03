@@ -1218,10 +1218,8 @@ header {
 .lk-chip.on { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); }
 .lk-chip.on i { color: var(--color-on-accent); opacity: .8; }
 .lk-cat { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--font-weight-semibold); background: var(--color-neutral); color: var(--color-text-secondary); }
-.lk-cat[data-c="규격서"] { background: var(--note-blue-bg); color: var(--note-blue-line); }
 .lk-cat[data-c="카탈로그"] { background: var(--note-green-bg); color: var(--note-green-line); }
 .lk-cat[data-c="견적"] { background: var(--note-orange-bg); color: var(--note-orange-line); }
-.lk-cat[data-c="공문"] { background: var(--note-purple-bg); color: var(--note-purple-line); }
 .lk-cats { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 .lk-cats label { cursor: pointer; }
 .lk-cats input { position: absolute; opacity: 0; pointer-events: none; }
