@@ -1203,3 +1203,32 @@ header {
   .lk-list { max-height: calc(100dvh - 250px); }
   .lk { padding: var(--spacing-3); }
 }
+
+/* 조달자료 분류 */
+.lk-filter { display: flex; gap: var(--spacing-2); overflow-x: auto; margin-bottom: var(--spacing-3); padding-bottom: 2px; }
+.lk-chip {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-emphasized); border-radius: 999px;
+  background: var(--color-background-surface); color: var(--color-text-secondary);
+  font-family: inherit; font-size: var(--font-size-sm); cursor: pointer;
+}
+.lk-chip i { font-style: normal; font-size: 11px; color: var(--color-text-disabled); }
+.lk-chip.on { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); }
+.lk-chip.on i { color: var(--color-on-accent); opacity: .8; }
+.lk-cat { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: var(--font-weight-semibold); background: var(--color-neutral); color: var(--color-text-secondary); }
+.lk-cat[data-c="규격서"] { background: var(--note-blue-bg); color: var(--note-blue-line); }
+.lk-cat[data-c="카탈로그"] { background: var(--note-green-bg); color: var(--note-green-line); }
+.lk-cat[data-c="견적"] { background: var(--note-orange-bg); color: var(--note-orange-line); }
+.lk-cat[data-c="공문"] { background: var(--note-purple-bg); color: var(--note-purple-line); }
+.lk-cats { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.lk-cats label { cursor: pointer; }
+.lk-cats input { position: absolute; opacity: 0; pointer-events: none; }
+.lk-cats span {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-element);
+  font-size: var(--font-size-base); color: var(--color-text-primary);
+}
+.lk-cats input:checked + span { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); }
+.lk-cats input:focus-visible + span { outline: 2px solid var(--color-accent); outline-offset: 2px; }

@@ -1,7 +1,7 @@
 /*
  * 조달자료 — 대문 2층 '조달자료' 탭의 링크 게시판.
  * 누구나 링크를 올리고(올린 사람 이름은 자동), 올린 사람과 관리자만 고치거나 지울 수 있습니다.
- * 저장 위치: links/{id} = { title, url, memo, author, createdAt, updatedAt }
+ * 저장 위치: links/{id} = { title, url, memo, cat(분류), author, createdAt, updatedAt }
  * 탭 전환(보이기·숨기기)은 notice.js 의 setTab 이 맡습니다.
  */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -35,6 +35,8 @@ const when = ts => {
 };
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } };
 const NEW_MS = 3 * 864e5;                              // 3일 안에 올라온 글은 '새 글'
+export const CATS = ["규격서", "카탈로그", "견적", "공문", "기타"];
+let catOn = "전체";
 
 let links = {};
 let editing = null;                                    // 고치는 중인 id (null = 새로 올리기)
@@ -48,10 +50,17 @@ function render() {
   const q = ($("linkSearch").value || "").trim().toLowerCase();
   const all = Object.entries(links).map(([id, l]) => ({ id, ...l })).filter(l => l && l.url)
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const list = q ? all.filter(l => `${l.title} ${l.memo || ""} ${l.author} ${host(l.url)}`.toLowerCase().includes(q)) : all;
-  $("linkCount").textContent = q ? `${list.length} / ${all.length}건` : `${all.length}건`;
+  const catOf = l => CATS.includes(l.cat) ? l.cat : "기타";
+  // 분류 버튼 (건수 포함)
+  const cnt = { 전체: all.length }; for (const c of CATS) cnt[c] = 0; for (const l of all) cnt[catOf(l)]++;
+  $("linkFilter").innerHTML = ["전체", ...CATS].map(c =>
+    `<button class="lk-chip${c === catOn ? " on" : ""}" data-cat="${c}">${c}<i>${cnt[c]}</i></button>`).join("");
+  $("linkFilter").querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { catOn = b.dataset.cat; try { localStorage.setItem("linkCat", catOn); } catch (e) {} $("linkList").scrollTop = 0; render(); });
+  const inCat = catOn === "전체" ? all : all.filter(l => catOf(l) === catOn);
+  const list = q ? inCat.filter(l => `${l.title} ${l.memo || ""} ${l.author} ${host(l.url)} ${catOf(l)}`.toLowerCase().includes(q)) : inCat;
+  $("linkCount").textContent = list.length === all.length ? `${all.length}건` : `${list.length} / ${all.length}건`;
   if (!list.length) {
-    $("linkList").innerHTML = `<div class="empty-msg">${q ? "찾는 자료가 없습니다." : "아직 올라온 조달자료가 없습니다.<br>오른쪽 위 [+ 자료]로 링크를 올려 주세요."}</div>`;
+    $("linkList").innerHTML = `<div class="empty-msg">${q || catOn !== "전체" ? "이 조건에 맞는 자료가 없습니다." : "아직 올라온 조달자료가 없습니다.<br>오른쪽 위 [+ 자료]로 링크를 올려 주세요."}</div>`;
     return;
   }
   const now = Date.now();
@@ -59,6 +68,7 @@ function render() {
     const mine = l.author === username || isAdmin;
     return `<article class="lk" data-id="${esc(l.id)}">
       <div class="lk-top">
+        <span class="lk-cat" data-c="${esc(catOf(l))}">${esc(catOf(l))}</span>
         ${now - (l.createdAt || 0) < NEW_MS ? '<span class="badge new">새 글</span>' : ""}
         <a class="lk-title" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)}</a>
       </div>
@@ -87,6 +97,8 @@ function openDlg(id) {
   $("lUrl").value = l ? l.url : "";
   $("lTitle").value = l ? l.title : "";
   $("lMemo").value = l ? (l.memo || "") : "";
+  const c = l ? (CATS.includes(l.cat) ? l.cat : "기타") : (catOn !== "전체" ? catOn : "기타");   // 보고 있던 분류가 기본
+  document.querySelectorAll('input[name="lCat"]').forEach(r => { r.checked = r.value === c; });
   $("lWho").textContent = `올린 사람: ${l ? l.author : username} (자동)`;
   $("linkDelete").hidden = !l;
   $("linkForm").querySelector('button[value="ok"]').textContent = l ? "저장" : "올리기";
@@ -109,13 +121,14 @@ $("linkForm").addEventListener("submit", async e => {
   if (!url || url.length > 500) { alert("링크 주소를 확인해 주세요 (http:// 또는 https://)"); return; }
   const title = ($("lTitle").value.trim() || host(url)).slice(0, 60);
   const memo = $("lMemo").value.trim().slice(0, 200);
+  const cat = (document.querySelector('input[name="lCat"]:checked') || {}).value || "기타";
   const now = Date.now();
   try {
     if (editing) {
-      await update(ref(db, "links/" + editing), { title, url, memo, updatedAt: now });
+      await update(ref(db, "links/" + editing), { title, url, memo, cat, updatedAt: now });
       recordLog("LINK_UPDATE", { id: editing, title });
     } else {
-      const r = await push(ref(db, "links"), { title, url, memo, author: username, createdAt: now, updatedAt: now });
+      const r = await push(ref(db, "links"), { title, url, memo, cat, author: username, createdAt: now, updatedAt: now });
       recordLog("LINK_ADD", { id: r.key, title });
       $("linkSearch").value = "";
       $("linkList").scrollTop = 0;                         // 새 글은 맨 위
@@ -137,6 +150,7 @@ $("linkDelete").onclick = async () => {
 };
 
 /* ── 연결 ── */
+try { const c = localStorage.getItem("linkCat"); if (c === "전체" || CATS.includes(c)) catOn = c; } catch (e) {}
 if (username) {
   $("addLinkBtn").onclick = () => openDlg(null);
   $("linkSearch").addEventListener("input", render);
