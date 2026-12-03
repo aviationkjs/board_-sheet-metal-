@@ -56,7 +56,7 @@ export function buildInsights(ctx) {
   const U = unit === "건" ? "건" : unit;          // " EA" 처럼 앞에 빈칸, 건수 기준이면 "건"
   const out = [];
   const add = (id, grade, text, o = {}) => out.push({ id, area: id.replace(/\d+/g, ""), grade, text, mag: clamp(o.mag ?? 1), rec: o.rec ?? 0.8,
-    target: o.target ?? id, go: o.go || null, who: o.who || "all", subject: o.subject });
+    target: o.target ?? id, go: o.go || null, who: o.who || "all", d: o.d || {} });
   const use = rows.filter(r => r.k === "use"), req = rows.filter(r => r.k === "req");
   const allUse = all.filter(r => r.k === "use"), allReq = all.filter(r => r.k === "req");
   const range = months.length > 1 ? `${months[0]} ~ ${months.at(-1)}` : (months[0] || "");
@@ -95,21 +95,21 @@ export function buildInsights(ctx) {
     if (rl.length >= c.minN && rq > 0) {
       const ratio = uq / rq;
       if (uq === 0) add("P9", "주의", `${p} 공정은 청구 ${rl.length}건이 있는데 소모 기록이 없어요.`, { mag: 3, target: "P:" + p, go });
-      else if (ratio < c.lowRatio) add("P2", "주의", `${p} 공정은 청구한 양의 ${pct(ratio)}%만 썼어요. 남는 자재가 쌓이고 있을 수 있어요.`, { mag: (c.lowRatio - ratio) * 10, target: "P:" + p, go });
-      else if (ratio > c.highRatio) add("P3", "주의", `${p} 공정은 청구보다 ${pct(ratio - 1)}% 더 썼어요. 재고에서 꺼내 쓰고 있어요.`, { mag: (ratio - c.highRatio) * 10, target: "P:" + p, go });
+      else if (ratio < c.lowRatio) add("P2", "주의", `${p} 공정은 청구한 양의 ${pct(ratio)}%만 썼어요. 남는 자재가 쌓이고 있을 수 있어요.`, { d: { proc: p, ratio }, mag: (c.lowRatio - ratio) * 10, target: "P:" + p, go });
+      else if (ratio > c.highRatio) add("P3", "주의", `${p} 공정은 청구보다 ${pct(ratio - 1)}% 더 썼어요. 재고에서 꺼내 쓰고 있어요.`, { d: { proc: p, ratio }, mag: (ratio - c.highRatio) * 10, target: "P:" + p, go });
       else if (ratio >= 0.9 && ratio <= 1.1) goodProcs.push([p, ratio]);
     }
   }
   for (const [p, l] of allProcUse) {
     const cur = monthSum(l, last), avg = avgPrev(l), go = { tab: "cross", card: "cardM" };
-    if (avg >= c.minAvg && cur >= avg * c.spike) add("P4", "주의", `${p} 공정 소모가 ${mon(last)}에 평소의 ${r1(cur / avg)}배예요 (${nf(avg)} → ${nf(cur)}${U}).`, { mag: cur / avg, rec: 1, target: "P:" + p, go: { ...go, sel: { proc: p } } });
+    if (avg >= c.minAvg && cur >= avg * c.spike) add("P4", "주의", `${p} 공정 소모가 ${mon(last)}에 평소의 ${r1(cur / avg)}배예요 (${nf(avg)} → ${nf(cur)}${U}).`, { d: { proc: p, x: cur / avg }, mag: cur / avg, rec: 1, target: "P:" + p, go: { ...go, sel: { proc: p } } });
     else if (avg >= c.minAvg && cur <= avg * c.drop) add("P5", "참고", `${p} 공정 소모가 평소의 ${pct(cur / avg)}%로 줄었어요 (${nf(avg)} → ${nf(cur)}${U}).`, { mag: (1 - cur / avg) * 4, rec: 1, target: "P:" + p, go: { tab: "basic", card: "cardB" } });
     const s = allM.slice(-4).map(ym => monthSum(l, ym));
     if (s.length === 4 && s[0] > 0 && s[1] > s[0] && s[2] > s[1] && s[3] > s[2]) add("P6", "참고", `${p} 공정 소모가 3개월 연속 늘고 있어요 (${nf(s[0])} → ${nf(s[3])}${U}).`, { mag: s[3] / s[0], rec: 1, target: "P:" + p, go: { tab: "basic", card: "cardB" } });
   }
   for (const o of L.topShareByProcess(rows, metric)) {
     if (o.top.share >= c.conc && (byProcUse.get(o.process) || []).length >= c.minN)
-      add("P7", "주의", `${o.process} 공정은 ${이가(name(o.top.user))} ${pct(o.top.share)}%를 써요. 작업이 한 사람에게 몰려 있어요.`, { mag: o.top.share * 4, target: "P:" + o.process, go: { tab: "cross", card: "cardJ", sel: { proc: o.process } } });
+      add("P7", "주의", `${o.process} 공정은 ${이가(name(o.top.user))} ${pct(o.top.share)}%를 써요. 작업이 한 사람에게 몰려 있어요.`, { d: { proc: o.process, user: o.top.user, share: o.top.share }, mag: o.top.share * 4, target: "P:" + o.process, go: { tab: "cross", card: "cardJ", sel: { proc: o.process } } });
   }
   for (const [p, l] of byProcUse) {
     const t = sumV(l, metric); if (!t) continue;
@@ -125,25 +125,25 @@ export function buildInsights(ctx) {
     const rq = sumV(rl, metric), uq = sumV(byUserUse.get(u) || [], metric);
     if (rl.length >= c.minN && rq > 0 && uq / rq < c.userLow) {
       const p = personal(u, `${은는(name(u))} 청구한 양의 ${pct(uq / rq)}%만 썼어요.`, `내가 청구한 양의 ${pct(uq / rq)}%만 썼어요.`);
-      if (p) add("U2", "주의", p.text, { mag: (c.userLow - uq / rq) * 10, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardK", sel: { user: u } } });
+      if (p) add("U2", "주의", p.text, { d: { user: u, ratio: uq / rq }, mag: (c.userLow - uq / rq) * 10, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardK", sel: { user: u } } });
     }
   }
   for (const [u, l] of allUserUse) {
     const cur = monthSum(l, last), avg = avgPrev(l);
     if (avg >= c.minAvg && cur >= avg * c.spike) {
       const p = personal(u, `${name(u)}의 ${mon(last)} 소모가 평소의 ${r1(cur / avg)}배예요 (${nf(avg)} → ${nf(cur)}${U}).`, `내 ${mon(last)} 소모가 평소의 ${r1(cur / avg)}배예요.`);
-      if (p) add("U3", "주의", p.text, { mag: cur / avg, rec: 1, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardI", sel: { user: u } } });
+      if (p) add("U3", "주의", p.text, { d: { user: u, x: cur / avg }, mag: cur / avg, rec: 1, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardI", sel: { user: u } } });
     }
   }
   for (const [u, l] of byUserUse) {
     const t = sumV(l, metric); if (!t || l.length < c.minN) continue;
     const bp = [...group(l, r => r.process)].map(([p, x]) => [p, sumV(x, metric)]).sort((a, b) => b[1] - a[1]);
-    if (bp[0] && bp[0][1] / t >= 0.9) add("U4", "참고", `${은는(name(u))} 거의 ${bp[0][0]} 공정만 맡고 있어요 (${pct(bp[0][1] / t)}%).`, { mag: 2, target: "U:" + u, go: { tab: "cross", card: "cardI", sel: { user: u } } });
+    if (bp[0] && bp[0][1] / t >= 0.9) add("U4", "참고", `${은는(name(u))} 거의 ${bp[0][0]} 공정만 맡고 있어요 (${pct(bp[0][1] / t)}%).`, { d: { user: u, proc: bp[0][0] }, mag: 2, target: "U:" + u, go: { tab: "cross", card: "cardI", sel: { user: u } } });
     if (bp.length > 5) add("U5", "정보", `${은는(name(u))} ${bp.length}개 공정을 오가며 써요.`, { target: "U:" + u, go: { tab: "cross", card: "cardI", sel: { user: u } } });
     const rs = l.filter(r => r.reason);
     if (rs.length >= c.minN) {
       const s = rs.filter(r => r.reason === "재작업" || r.reason === "파손").length / rs.length;
-      if (s >= c.rework) { const p = personal(u, `${name(u)}의 소모 중 재작업·파손이 ${pct(s)}%예요.`, `내 소모 중 재작업·파손이 ${pct(s)}%예요.`); if (p) add("U6", "주의", p.text, { mag: s * 8, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardP" } }); }
+      if (s >= c.rework) { const p = personal(u, `${name(u)}의 소모 중 재작업·파손이 ${pct(s)}%예요.`, `내 소모 중 재작업·파손이 ${pct(s)}%예요.`); if (p) add("U6", "주의", p.text, { d: { user: u, s }, mag: s * 8, target: "U:" + u, who: p.who, go: { tab: "cross", card: "cardP" } }); }
     }
     const team = ctx.users && ctx.users[u] && ctx.users[u].team;
     if (team) {
@@ -170,7 +170,7 @@ export function buildInsights(ctx) {
       H.rows.forEach((a, i) => {
         const v = vals[i], others = (avg * vals.length - v) / Math.max(1, vals.length - 1);
         if (others > 0 && v >= c.minAvg && v >= others * c.acRatio)
-          add("A2", "주의", `${a}의 ${p} 공정 소모가 다른 기체 평균의 ${r1(v / others)}배예요. 구조 상태 차이가 있는지 확인해 보세요.`, { mag: v / others, target: "A:" + a, go: { tab: "ac", card: "cardR", sel: { ac: a, rCell: { row: a, col: p } } } });
+          add("A2", "주의", `${a}의 ${p} 공정 소모가 다른 기체 평균의 ${r1(v / others)}배예요. 구조 상태 차이가 있는지 확인해 보세요.`, { d: { ac: a, proc: p, x: v / others }, mag: v / others, target: "A:" + a, go: { tab: "ac", card: "cardR", sel: { ac: a, rCell: { row: a, col: p } } } });
       });
     }
     for (const o of Q) {
@@ -195,7 +195,7 @@ export function buildInsights(ctx) {
     for (const [a, l] of group(acUse, r => r.ac)) {
       const rs = l.filter(r => r.reason); if (rs.length < c.minN) continue;
       const s = rs.filter(r => r.reason === "재작업" || r.reason === "파손").length / rs.length;
-      if (s >= c.rework) add("A8", "주의", `${a}에서 재작업·파손 사유가 ${pct(s)}%예요.`, { mag: s * 8, target: "A:" + a, go: { tab: "ac", card: "cardQ", sel: { ac: a } } });
+      if (s >= c.rework) add("A8", "주의", `${a}에서 재작업·파손 사유가 ${pct(s)}%예요.`, { d: { ac: a, s }, mag: s * 8, target: "A:" + a, go: { tab: "ac", card: "cardQ", sel: { ac: a } } });
     }
     const usedNo = new Set(all.filter(r => r.k === "use" && r.no).map(r => r.no));
     const waitNo = [...group(all.filter(r => r.k === "req" && r.no), r => r.no)].filter(([n, l]) => !usedNo.has(n) && now - l[0].ts > 14 * DAY);
@@ -208,9 +208,9 @@ export function buildInsights(ctx) {
   const ro = L.reorder(ctx.items, all, now);
   for (const o of ro) {
     const go = { tab: "basic", card: "cardV" };
-    if (isFinite(o.orderIn) && o.orderIn <= 0) add("M2", "주의", `${은는(o.pn)} 지금 주문해야 최소 재고(${nf(o.minQty)}) 아래로 안 내려가요. 조달 ${o.lead}일.`, { mag: 5, rec: 1, target: "M2", go });
-    else if (isFinite(o.orderIn) && o.orderIn <= c.orderSoon) add("M3", "주의", `${은는(o.pn)} ${Math.ceil(o.orderIn)}일 안에 주문하세요 (${L.dayLabel(o.orderDate)}까지).`, { mag: 4, rec: 1, target: "M3", go });
-    if (o.qty <= o.minQty) add("M4", "주의", `${o.pn} 재고가 최소 기준 아래예요 (현재 ${nf(o.qty)} / 최소 ${nf(o.minQty)}).`, { mag: 4, rec: 1, target: "M:" + normPn(o.pn), go });
+    if (isFinite(o.orderIn) && o.orderIn <= 0) add("M2", "주의", `${은는(o.pn)} 지금 주문해야 최소 재고(${nf(o.minQty)}) 아래로 안 내려가요. 조달 ${o.lead}일.`, { d: { pn: o.pn }, mag: 5, rec: 1, target: "M2", go });
+    else if (isFinite(o.orderIn) && o.orderIn <= c.orderSoon) add("M3", "주의", `${은는(o.pn)} ${Math.ceil(o.orderIn)}일 안에 주문하세요 (${L.dayLabel(o.orderDate)}까지).`, { d: { pn: o.pn }, mag: 4, rec: 1, target: "M3", go });
+    if (o.qty <= o.minQty) add("M4", "주의", `${o.pn} 재고가 최소 기준 아래예요 (현재 ${nf(o.qty)} / 최소 ${nf(o.minQty)}).`, { d: { pn: o.pn }, mag: 4, rec: 1, target: "M:" + normPn(o.pn), go });
     if (o.per > 0 && o.qty / o.per > c.overDays) add("M6", "참고", `${o.pn} 재고는 지금 속도로 ${Math.round(o.qty / o.per)}일 쓸 양이에요.`, { mag: 2, target: "M:" + normPn(o.pn), go });
   }
   const recentUse = new Set(all.filter(r => r.k === "use" && now - r.ts <= c.idleDays * DAY).map(r => normPn(r.pn)));
@@ -223,7 +223,7 @@ export function buildInsights(ctx) {
   par.list.slice(0, par.n80).filter(o => itemSet.has(o.key) && !hasStd.has(o.key)).slice(0, 2)
     .forEach(o => add("M7", "참고", `많이 쓰는 ${o.pn}에 재고 기준이 없어요. 자재소모의 [기준]을 넣으면 주문 시점을 알려 드려요.`, { mag: 2, target: "M:" + o.key }));
   for (const a of L.anomalies(all.filter(r => !ctx.cat || r.cat === ctx.cat), allM, metric).filter(a => a.dim === "PN"))
-    add("M8", "주의", `${a.label} 소모가 평소의 ${r1(a.ratio)}배예요 (${nf(a.avg)} → ${nf(a.cur)}${U}).`, { mag: a.ratio, rec: 1, target: "M:" + a.key, go: { tab: "cross", card: "cardM" } });
+    add("M8", "주의", `${a.label} 소모가 평소의 ${r1(a.ratio)}배예요 (${nf(a.avg)} → ${nf(a.cur)}${U}).`, { d: { pn: a.label, x: a.ratio }, mag: a.ratio, rec: 1, target: "M:" + a.key, go: { tab: "cross", card: "cardM" } });
   if (months.length && allM.length > months.length) {
     const first = new Map(); for (const r of all) { const k = normPn(r.pn); if (!first.has(k)) first.set(k, [r.ym, r.pn]); }
     const fresh = [...first.values()].filter(([ym]) => ym >= months[0]);
@@ -237,7 +237,7 @@ export function buildInsights(ctx) {
   /* ---------- C 청구 주기 ---------- */
   const cyc = ctx.cyc || { ok: [] };
   cyc.ok.filter(o => o.daysLeft < 0 && o.n >= 4 && -o.daysLeft >= o.avg * 0.5).sort((a, b) => a.daysLeft - b.daysLeft).slice(0, 3)
-    .forEach(o => add("C1", "주의", `${o.process} · ${은는(o.pn)} 보통 ${Math.round(o.avg)}일마다 청구하는데 마지막 청구 후 ${Math.round((now - o.last) / DAY)}일이 지났어요.`, { mag: 2 + Math.min(3, -o.daysLeft / o.avg), rec: 1, target: "C1", go: { tab: "basic", card: "cardD" } }));
+    .forEach(o => add("C1", "주의", `${o.process} · ${은는(o.pn)} 보통 ${Math.round(o.avg)}일마다 청구하는데 마지막 청구 후 ${Math.round((now - o.last) / DAY)}일이 지났어요.`, { d: { proc: o.process, pn: o.pn }, mag: 2 + Math.min(3, -o.daysLeft / o.avg), rec: 1, target: "C1", go: { tab: "basic", card: "cardD" } }));
   const soon = cyc.ok.filter(o => o.daysLeft >= 0 && o.daysLeft <= 7);
   if (soon.length) add("C2", "참고", `이번 주에 청구가 예상되는 자재가 ${soon.length}개예요: ${soon.slice(0, 3).map(o => `${o.process} ${o.pn}`).join(", ")}${soon.length > 3 ? " 외" : ""}.`, { mag: 2, rec: 1, go: { tab: "basic", card: "cardD" } });
   for (const [k, l] of group(allReq, r => r.process + "|" + normPn(r.pn))) {
@@ -245,7 +245,7 @@ export function buildInsights(ctx) {
     if (ds.length < 6) continue;
     const gaps = ds.slice(1).map((t, i) => (t - ds[i]) / DAY), avg = gaps.reduce((s, v) => s + v, 0) / gaps.length, rec3 = gaps.slice(-3).reduce((s, v) => s + v, 0) / 3;
     const pn = l[0].pn, tgt = "C:" + l[0].process + pn;
-    if (rec3 <= avg * 0.6) add("C3", "참고", `${pn} 청구 간격이 ${Math.round(avg)}일 → ${Math.round(rec3)}일로 짧아졌어요.`, { mag: avg / Math.max(1, rec3), rec: 1, target: tgt, go: { tab: "basic", card: "cardC" } });
+    if (rec3 <= avg * 0.6) add("C3", "참고", `${pn} 청구 간격이 ${Math.round(avg)}일 → ${Math.round(rec3)}일로 짧아졌어요.`, { d: { pn }, mag: avg / Math.max(1, rec3), rec: 1, target: tgt, go: { tab: "basic", card: "cardC" } });
     else if (rec3 >= avg * 1.6) add("C4", "정보", `${pn} 청구 간격이 ${Math.round(avg)}일 → ${Math.round(rec3)}일로 길어졌어요.`, { target: tgt, go: { tab: "basic", card: "cardC" } });
     const mn = Math.max(1, Math.min(...gaps)), mx = Math.max(...gaps);
     if (mx / mn >= 4 && mx >= 14) add("C5", "참고", `${은는(pn)} 청구 간격이 ${Math.round(mn)}~${Math.round(mx)}일로 들쭉날쭉해요. 미리 쌓아 두기 어려운 자재예요.`, { mag: 1.5, target: tgt, go: { tab: "basic", card: "cardC" } });
@@ -256,12 +256,12 @@ export function buildInsights(ctx) {
   const handled = req.filter(r => r.hAt), allAvg = handled.length ? handled.reduce((s, r) => s + (r.hAt - r.ts) / DAY, 0) / handled.length : 0;
   for (const o of lt) {
     if (o.n >= c.minN && (o.avg >= c.slowDays || (allAvg && o.avg >= allAvg * 2)))
-      add("R1", "주의", `${o.process} 공정 청구는 처리까지 평균 ${r1(o.avg)}일 걸려요 (전체 평균 ${r1(allAvg)}일).`, { mag: o.avg / Math.max(1, allAvg), target: "P:" + o.process, go: { tab: "basic", card: "cardO" } });
+      add("R1", "주의", `${o.process} 공정 청구는 처리까지 평균 ${r1(o.avg)}일 걸려요 (전체 평균 ${r1(allAvg)}일).`, { d: { proc: o.process, days: o.avg }, mag: o.avg / Math.max(1, allAvg), target: "P:" + o.process, go: { tab: "basic", card: "cardO" } });
     const tot = (o.res.FMS || 0) + (o.res.IR || 0) + (o.res.BS || 0);
-    if (tot >= c.minN && (o.res.BS || 0) / tot >= 0.3) add("R4", "참고", `${o.process} 공정은 B/S 처리가 ${pct(o.res.BS / tot)}%예요.`, { mag: 2, target: "R4:" + o.process, go: { tab: "basic", card: "cardO" } });
+    if (tot >= c.minN && (o.res.BS || 0) / tot >= 0.3) add("R4", "참고", `${o.process} 공정은 B/S 처리가 ${pct(o.res.BS / tot)}%예요.`, { d: { proc: o.process }, mag: 2, target: "R4:" + o.process, go: { tab: "basic", card: "cardO" } });
   }
   const pend = (ctx.pendingReq || []).filter(r => now - r.ts > c.staleDays * DAY).sort((a, b) => a.ts - b.ts);
-  if (pend.length) add("R2", "주의", `처리 안 된 청구가 ${pend.length}건이고, 가장 오래된 건은 ${Math.floor((now - pend[0].ts) / DAY)}일째예요${pend[0].no ? ` (${pend[0].no} · ${pend[0].pn})` : ""}.`, { mag: Math.min(5, 2 + pend.length / 3), rec: 1 });
+  if (pend.length) add("R2", "주의", `처리 안 된 청구가 ${pend.length}건이고, 가장 오래된 건은 ${Math.floor((now - pend[0].ts) / DAY)}일째예요${pend[0].no ? ` (${pend[0].no} · ${pend[0].pn})` : ""}.`, { d: { n: pend.length }, mag: Math.min(5, 2 + pend.length / 3), rec: 1 });
   const ltOf = list => { const h = list.filter(r => r.hAt); return h.length ? h.reduce((s, r) => s + (r.hAt - r.ts) / DAY, 0) / h.length : null; };
   const ltNow = ltOf(allReq.filter(r => r.ym === last)), ltPrev = ltOf(allReq.filter(r => prev3.includes(r.ym)));
   if (ltNow !== null && ltPrev !== null) {
@@ -279,7 +279,7 @@ export function buildInsights(ctx) {
   /* ---------- Q 사유 · 품질 ---------- */
   for (const o of L.reasonsByProcess(rows)) {
     const s = (o.재작업 + o.파손) / o.total;
-    if (o.total >= c.minN && s >= c.rework) add("Q1", "주의", `${o.process} 공정 소모의 ${pct(s)}%가 재작업·파손이에요. 실수 방지(미스테이크 프루핑) 대상으로 볼 만해요.`, { mag: s * 8, target: "Q:" + o.process, go: { tab: "cross", card: "cardP" } });
+    if (o.total >= c.minN && s >= c.rework) add("Q1", "주의", `${o.process} 공정 소모의 ${pct(s)}%가 재작업·파손이에요. 실수 방지(미스테이크 프루핑) 대상으로 볼 만해요.`, { d: { proc: o.process, s }, mag: s * 8, target: "Q:" + o.process, go: { tab: "cross", card: "cardP" } });
   }
   const rsOf = list => { const x = list.filter(r => r.reason); return x.length >= c.minN ? x.filter(r => r.reason === "재작업" || r.reason === "파손").length / x.length : null; };
   const rwOf = list => { const x = list.filter(r => r.reason); return x.length >= c.minN ? x.filter(r => r.reason === "재작업").length / x.length : null; };
@@ -288,7 +288,7 @@ export function buildInsights(ctx) {
   const rsA = rsOf(allUse.filter(r => prev3.includes(r.ym))), rsB = rsOf(allUse.filter(r => r.ym === last));
   if (rsA !== null && rsB !== null && rsA - rsB >= 0.1) add("Q5", "좋음", `재작업·파손 비율이 ${pct(rsA)}% → ${pct(rsB)}%로 줄었어요.`, { mag: (rsA - rsB) * 15, rec: 1, go: { tab: "cross", card: "cardP" } });
   for (const [k, l] of group(use.filter(r => r.reason === "파손"), r => normPn(r.pn)))
-    if (l.length >= 3) add("Q3", "주의", `${이가(l[0].pn)} 파손 사유로 ${l.length}번 쓰였어요. 다루는 방법이나 보관을 확인해 보세요.`, { mag: Math.min(5, l.length / 1.5), target: "M:" + k, go: { tab: "cross", card: "cardP" } });
+    if (l.length >= 3) add("Q3", "주의", `${이가(l[0].pn)} 파손 사유로 ${l.length}번 쓰였어요. 다루는 방법이나 보관을 확인해 보세요.`, { d: { pn: l[0].pn, n: l.length }, mag: Math.min(5, l.length / 1.5), target: "M:" + k, go: { tab: "cross", card: "cardP" } });
   const testQ = sumV(use.filter(r => r.reason === "시험"), metric);
   if (useQ && testQ / useQ >= 0.1) add("Q4", "참고", `시험 사유 소모가 ${pct(testQ / useQ)}%예요 (${nf(testQ)}${U}).`, { mag: 2, go: { tab: "cross", card: "cardP" } });
 
@@ -300,7 +300,7 @@ export function buildInsights(ctx) {
   }
   if (req.length >= c.minN * 4) {
     const endM = req.filter(r => { const d = kst(r.ts); const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); return d.getUTCDate() > lastDay - 5; }).length;
-    if (endM / req.length >= 0.35) add("T2", "참고", `청구의 ${pct(endM / req.length)}%가 월말 5일에 몰려요. 월말에 한꺼번에 청구하는 흐름인지 확인해 보세요.`, { mag: 2, go: { tab: "cross", card: "cardN" } });
+    if (endM / req.length >= 0.35) add("T2", "참고", `청구의 ${pct(endM / req.length)}%가 월말 5일에 몰려요. 월말에 한꺼번에 청구하는 흐름인지 확인해 보세요.`, { d: { s: endM / req.length }, mag: 2, go: { tab: "cross", card: "cardN" } });
   }
   const weekend = rows.filter(r => { const d = kst(r.ts).getUTCDay(); return d === 0 || d === 6; }).length;
   if (weekend) add("T3", "정보", `주말에 기록이 ${weekend}건 있어요.`, { go: { tab: "cross", card: "cardN" } });
