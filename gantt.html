@@ -13,10 +13,10 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" href="assets/icon-192.png">
 <script src="pwa.js?v=20261124" defer></script>
-<title>작업 간트차트</title>
+<title>작업일정</title>
 <link rel="stylesheet" href="tokens.css?v=20261116">
 <link rel="stylesheet" href="header.css?v=20261203">
-<script src="work-nav.js?v=20261203" defer></script>
+<script src="work-nav.js?v=20261204" defer></script>
 <style>
   :root{
     --bg:var(--color-background-body); --panel:var(--color-background-surface);
@@ -159,7 +159,7 @@
 <body>
   <header>
     <a href="index.html" class="back-btn">← 보드</a>
-    <h1 class="page-title">작업 간트차트</h1>
+    <h1 class="page-title">작업일정</h1>
     <div class="header-side"><span class="user-chip" id="me"></span></div>
   </header>
 
@@ -188,7 +188,7 @@ import { authReady } from "./auth-ready.js?v=20261130";
 import { LEDGER_ROOT, LEDGER_TEST_ROOT, STATS_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202b";
 import { flattenLedger } from "./analytics-ledger.js?v=20261202b";
 import { toNum, addDays, diffDays, isWeekend, ymdOf, todayYmd, planEnd, bufEnd, workAdd, propagate, changed, template, taskId, DEFAULT_STD, PROC_CAT, snap } from "./gantt-engine.js?v=20261203";
-import { analyze, upcoming, kitFor, stockMap, readyLevel, HOLDS } from "./work-schedule.js?v=20261203";
+import { analyze, upcoming, kitFor, stockMap, readyLevel, HOLDS } from "./work-schedule.js?v=20261204";
 
 const app = initializeApp({
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",

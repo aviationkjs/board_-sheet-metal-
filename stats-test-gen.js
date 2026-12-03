@@ -9,7 +9,7 @@ const START = Date.parse("2026-01-01T00:00:00+09:00");
 const END   = Date.parse("2026-11-30T23:59:59+09:00");
 const DAY = 864e5;
 
-export const TEST_VERSION = 3;   // v3: 작업 간트(gantt) 함께
+export const TEST_VERSION = 4;   // v3: 작업일정(gantt) 함께 · v4: 작업 인력(crew)·근무 일정·사역·공구통 기록
 export const PROCS = { "010": "성능", "020": "수명", "030": "성능", "040": "수명", "050": "성능", "060": "수명", "070": "성능", "080": "수명" };
 export const TEST_USERS = {
   성능: ["테스트A", "테스트B", "테스트C", "테스트D", "테스트E", "테스트F"],
@@ -89,7 +89,7 @@ export const TEST_SETS = {
 // 예전 화면 호환: 기본 세트의 무늬
 export const PLAN = TEST_SETS[1].plan.map(([what, note]) => ({ what, note }));
 
-function rng(seed) {                       // mulberry32
+export function rng(seed) {                // mulberry32
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6D2B79F5) >>> 0;
@@ -161,7 +161,7 @@ export function makeLedger(setNo = 1) {
       const hot = P.hot.find(h => h[0] === ac && h[1] === proc);
       if (hot) reqN *= hot[2];
       for (let i = 0; i < reqN; i++) {
-        // v3: 공정마다 입고 기간의 다른 구간에서 (010 → 080 계단식으로 겹침) — 작업 간트 막대가 실제 일정처럼 보이게
+        // v3: 공정마다 입고 기간의 다른 구간에서 (010 → 080 계단식으로 겹침) — 작업일정 막대가 실제 일정처럼 보이게
         const pi = Object.keys(PROCS).indexOf(proc);
         const L = we - ws, w0 = ws + L * pi / 10, wl = L * 0.3;
         const ts = monthEnd(workday(w0 + Math.floor(r() * wl)));
@@ -284,7 +284,7 @@ export function summarize(events) {
   return Object.entries(m).sort(([a], [b]) => a.localeCompare(b));
 }
 
-// ===== 작업 간트 (v3) — 원장에서 거꾸로 만듦: 실적 = 넘버별 첫·마지막 소모, 계획 = 세트 특징만큼 짧게 =====
+// ===== 작업일정 (v3) — 원장에서 거꾸로 만듦: 실적 = 넘버별 첫·마지막 소모, 계획 = 세트 특징만큼 짧게 =====
 // 앞으로 6주 안에 들어올 기체 2대는 '계획'만 (키트·D-14 게이트 확인용). now 기준이라 언제 넣어도 미래.
 export function makeGantt(setNo = 1, rows = makeLedger(setNo), now = Date.now()) {
   const P = TEST_SETS[setNo] || TEST_SETS[1];
@@ -317,6 +317,14 @@ export function makeGantt(setNo = 1, rows = makeLedger(setNo), now = Date.now())
     if (r() < kitP) t.kitAt = f - 3 * 864e5;
     tasks[taskId(ac, proc)] = t;
   }
+  // v4: 담당 인력 = 그 넘버에 소모를 가장 많이 남긴 두 명 (r() 를 쓰지 않아 일정은 v3 과 같음)
+  const byNo = new Map();
+  for (const x of rows) if (x.k === "use" && x.no && x.user) { const m = byNo.get(x.no) || new Map(); m.set(x.user, (m.get(x.user) || 0) + 1); byNo.set(x.no, m); }
+  for (const t of Object.values(tasks)) {
+    const m = byNo.get(t.no); if (!m) continue;
+    const top = [...m.entries()].filter(([u]) => /^테스트[A-L]$/.test(u)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 2);
+    if (top.length) t.crew = Object.fromEntries(top.map(([u]) => [u, true]));
+  }
   // 앞으로 들어올 기체 2대
   const today = ymdOf(now);
   const next = n => `K${101 + P.aircraft + n}`;
@@ -325,6 +333,8 @@ export function makeGantt(setNo = 1, rows = makeLedger(setNo), now = Date.now())
     const tpl = template(ac, start, DEFAULT_STD, { buf: setNo === 3 ? 1 : 0, by: "테스트", now });
     for (const [id, t] of Object.entries(tpl)) {
       if (setNo === 3 || (setNo === 1 && i === 0 && t.order === 0)) t.kitAt = now - 864e5;
+      const team = TEST_USERS[t.cat] || TEST_USERS.성능, k = (t.order + i * 3) % team.length;
+      t.crew = { [team[k]]: true, [team[(k + 1) % team.length]]: true };   // 앞으로 할 작업: 소속 안에서 돌아가며 두 명
       tasks[id] = t;
     }
   });
