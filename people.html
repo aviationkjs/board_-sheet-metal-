@@ -116,7 +116,8 @@ async function load(src) {
 async function render() {
   const d = await load(st.src);
   rows = crewDays({ members: d.members, events: d.events, duty: d.duty, tasks: d.tasks, days: st.n });
-  NAME = namer(d.members.map(m => m.name), canSee, me);
+  // 실데이터는 실제 이름을 빼고 '작업자 n'으로만 (본인은 '나'). 테스트는 테스트A~L 이름 그대로.
+  NAME = namer(d.members.map(m => m.name), st.src === "test", me);
   document.querySelectorAll("#rangeSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.n) === st.n));
   document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.src === st.src));
   $("banner").classList.toggle("on", st.src === "test");
@@ -140,7 +141,7 @@ async function render() {
       <b>${md(r.d)}</b><small>${DOW[new Date(r.d).getDay()]} · ${r.need}/${r1(r.avail)}</small></div>`).join("")}</div>
     <div class="lg"><span><i style="background:var(--good)"></i>여유</span><span><i style="background:var(--warn)"></i>90% 넘음</span><span><i style="background:var(--late)"></i>모자람</span></div></section>`;
   // 사람 × 날짜 (담당자·관리자는 전체, 나머지는 내 줄만)
-  const people = canSee ? d.members : d.members.filter(m => m.name === me);
+  const people = canSee || st.src === "test" ? d.members : d.members.filter(m => m.name === me);
   const grid = people.length ? `<section class="card"><h2>사람 × 날짜</h2><p class="sub">숫자 = 그날 담당 작업 수 · 휴/반/교/출 = 근무 일정 · 밑줄 = 사역 · 빨강 = 빠지는 날인데 담당이 있음${canSee ? "" : " · 내 줄만 보여요"}</p>
     <div class="grid"><table><thead><tr><th>이름</th>${rows.map(r => `<th>${md(r.d)}</th>`).join("")}</tr></thead><tbody>
     ${people.map(m => `<tr class="${m.name === me ? "me" : ""}"><td>${esc(NAME(m.name))} <small class="muted">${m.team}</small></td>${rows.map(r => {
@@ -167,7 +168,7 @@ function openDay(i) {
       <span>${t.crewList.map(n => esc(NAME(n))).join(", ") || "없음"}</span>
       ${canEdit ? `<div class="pick" style="width:100%">${d.members.filter(m => !t.cat || m.team === t.cat || t.crewList.includes(m.name)).map(m => {
         const p = r.people.get(m.name) || {}; const on = t.crewList.includes(m.name);
-        return `<button class="${on ? "on" : ""} ${p.away >= 1 ? "off" : ""}" data-t="${esc(t.id)}" data-n="${esc(m.name)}">${esc(m.name)}${p.away >= 1 ? " (빠짐)" : p.tasks && p.tasks.length ? ` (${p.tasks.length})` : ""}</button>`;
+        return `<button class="${on ? "on" : ""} ${p.away >= 1 ? "off" : ""}" data-t="${esc(t.id)}" data-n="${esc(m.name)}">${esc(NAME(m.name))}${p.away >= 1 ? " (빠짐)" : p.tasks && p.tasks.length ? ` (${p.tasks.length})` : ""}</button>`;
       }).join("")}</div>` : ""}</div>`).join("") : '<div class="empty sm">그날 작업이 없습니다.</div>';
   $("sheet").innerHTML = `<h3>${md(r.d)} (${DOW[new Date(r.d).getDay()]}) 인력<button class="x">✕</button></h3>
     <p class="sub">필요 ${r.need}명 · 가용 ${r1(r.avail)}명 · 빠짐 ${r.away.map(a => esc(NAME(a.name))).join(", ") || "없음"}${r.duty ? ` · 사역 ${esc(NAME(r.duty))}` : ""}</p>
@@ -188,7 +189,7 @@ function openDay(i) {
 $("sheetBack").onclick = e => { if (e.target === $("sheetBack")) $("sheetBack").classList.remove("show"); };
 
 document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { st.n = Number(b.dataset.n); try { localStorage.setItem("people.n", st.n); } catch (e) {} render(); });
-document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => { st.src = b.dataset.src; try { localStorage.setItem("people.src", st.src); } catch (e) {} render(); });
+document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => { st.src = b.dataset.src; try { sessionStorage.setItem("people.src", st.src); } catch (e) {} render(); });
 
 users = (await val("users")) || {};
 const u = users[me] || {};
@@ -196,8 +197,9 @@ if (u.materialAdmin === true || u.requestAdmin === true) { canSee = true; canEdi
 testInfo = await val(STATS_TEST_ROOT + "/info");
 const [r, t] = await Promise.all([load("real"), load("test")]);
 const has = x => Object.keys(x.tasks).length || Object.keys(x.events).length;
-const saved = localStorage.getItem("people.src");
-st.src = saved && has(saved === "test" ? t : r) ? saved : has(r) && r.members.length ? "real" : has(t) ? "test" : "real";
+// 지금은 테스트 자료를 기본으로 보여 줌 (실데이터는 버튼으로만, 이름은 가림)
+const saved = sessionStorage.getItem("people.src");
+st.src = saved === "real" ? "real" : has(t) ? "test" : "real";
 render();
 </script>
 </body>
