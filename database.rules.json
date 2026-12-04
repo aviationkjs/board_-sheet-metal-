@@ -90,7 +90,7 @@
         "title":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
         "url":       { ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https?:\\/\\/.+/)" },
         "memo":      { ".validate": "newData.isString() && newData.val().length <= 200" },
-        "cat":       { ".validate": "newData.val() === '카탈로그' || newData.val() === '견적' || newData.val() === '기타'" },
+        "cat":       { ".validate": "newData.val() === '카탈로그' || newData.val() === '견적' || newData.val() === '사무용품' || newData.val() === '기타'" },
         "author":    { ".validate": "newData.isString() && newData.val().length <= 40 && (!data.exists() || data.val() === newData.val())" },
         "createdAt": { ".validate": "newData.isNumber()" },
         "updatedAt": { ".validate": "newData.isNumber()" },
