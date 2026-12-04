@@ -136,6 +136,6 @@ header {
   color: var(--color-on-accent);
 }
 @media (max-width: 600px) {
-  .work-nav { padding: 8px 10px; gap: 6px; }
-  .work-nav a { padding: 0 8px; font-size: 13px; }
+  .work-nav { display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 10px; gap: 6px; }
+  .work-nav a { padding: 0 4px; font-size: 13px; height: 34px; }
 }

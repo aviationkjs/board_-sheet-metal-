@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="session-guard.js?v=20261130"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1F1F22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="성능보드판">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<script src="pwa.js?v=20261124" defer></script>
+<title>공구 현황</title>
+<link rel="stylesheet" href="tokens.css?v=20261116">
+<link rel="stylesheet" href="header.css?v=20261204b">
+<link rel="stylesheet" href="work-pages.css?v=20261204">
+<script src="work-nav.js?v=20261204b" defer></script>
+</head>
+<body>
+  <header>
+    <a href="index.html" class="back-btn">← 보드</a>
+    <h1 class="page-title">공구 현황</h1>
+    <div class="header-side"><span class="user-chip" id="me"></span></div>
+  </header>
+
+  <div class="bar">
+    <div class="seg" id="tabSeg"><button data-t="now">지금</button><button data-t="an">분석</button></div>
+    <div class="seg" id="srcSeg"><button data-src="real">실데이터</button><button data-src="test">테스트</button></div>
+    <div class="seg" id="perSeg"><button data-m="1">1개월</button><button data-m="3">3개월</button><button data-m="6">6개월</button></div>
+    <span class="spacer"></span>
+    <span class="stat" id="stat">불러오는 중…</span>
+  </div>
+  <div class="banner" id="banner"></div>
+  <main class="wrap" id="view"></main>
+
+  <div class="back" id="sheetBack"><div class="sheet" id="sheet"></div></div>
+  <div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, get, update, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { authReady } from "./auth-ready.js?v=20261130";
+import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202b";
+import { namer } from "./analytics-ledger.js?v=20261202b";
+import { analyzeTools, toolDx, typeOf, fmtTs, hoursStr, WORK_START } from "./tool-analysis.js?v=20261204";
+import { toolKeyTime } from "./test-gen-crew.js?v=20261204b";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
+  authDomain: "board-sheet-metal.firebaseapp.com",
+  databaseURL: "https://board-sheet-metal-default-rtdb.firebaseio.com",
+  projectId: "board-sheet-metal",
+  storageBucket: "board-sheet-metal.firebasestorage.app",
+  messagingSenderId: "300454183349",
+  appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
+});
+await authReady(app);
+const db = getDatabase(app);
+const me = localStorage.getItem("username");
+if (!me) location.replace("index.html");
+document.getElementById("me").textContent = me;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = v => `${Math.round(v * 100)}%`;
+const ROOT = { real: "tools", test: STATS_TEST_ROOT + "/tools" };
+const GANTT = { real: "workGantt/tasks", test: STATS_TEST_ROOT + "/gantt/tasks" };
+const st = { tab: location.hash === "#an" ? "an" : "now", src: null, months: 3, q: "" };
+try { const m = Number(localStorage.getItem("tools.months")); if ([1, 3, 6].includes(m)) st.months = m; } catch (e) {}
+const D = { real: null, test: null }, info = { testInfo: null };
+let canSee = me === "admin", canEdit = me === "admin", T = null, NAME = n => n;
+
+function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2400); }
+const val = async p => { try { return (await get(ref(db, p))).val(); } catch (e) { console.warn("읽기 실패", p, e); return null; } };
+
+async function load(src) {
+  if (D[src]) return D[src];
+  const [items, log, need, tasks] = await Promise.all([val(ROOT[src] + "/items"), val(ROOT[src] + "/log"), val(ROOT[src] + "/need"), val(GANTT[src])]);
+  return (D[src] = { items: items || {}, log: log || {}, need: need || {}, tasks: tasks || {} });
+}
+
+async function render() {
+  const d = await load(st.src);
+  T = analyzeTools({ items: d.items, logTree: d.log, tasks: d.tasks, savedNeed: d.need, months: st.months });
+  NAME = namer(T.log.flatMap(x => [x.outBy, x.inBy]), canSee, me);
+  document.querySelectorAll("#tabSeg button").forEach(b => b.classList.toggle("on", b.dataset.t === st.tab));
+  document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.src === st.src));
+  document.querySelectorAll("#perSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.m) === st.months));
+  $("perSeg").hidden = st.tab !== "an";
+  $("banner").classList.toggle("on", st.src === "test");
+  $("banner").textContent = `테스트 자료${info.testInfo && info.testInfo.set ? ` · 세트 ${info.testInfo.set} '${info.testInfo.setName || ""}'` : ""} — 실제 공구통 기록이 아닙니다`;
+  $("stat").textContent = `공구 ${T.cur.total} · 기록 ${T.log.length}줄`;
+  if (!T.cur.total && !T.log.length) {
+    $("view").innerHTML = `<div class="empty">${st.src === "real" ? `아직 공구 자료가 없습니다.<br>${canEdit ? "아래에서 공구 목록을 넣고, 공구통 기록 CSV를 올려 주세요." : "담당자가 공구통 기록을 올리면 여기에 나옵니다."}` : "테스트 공구 자료가 없습니다. 테스트 데이터 관리에서 세트를 다시 넣어 주세요 (v4)."}</div>${canEdit && st.src === "real" ? adminBox() : ""}`;
+    bindAdmin(); return;
+  }
+  $("view").innerHTML = st.tab === "an" ? analysisHtml() : nowHtml();
+  bindNow(); bindAdmin();
+}
+
+/* ── 지금 ── */
+function nowHtml() {
+  const c = T.cur, long = c.out.filter(x => x.long);
+  const kpi = `<div class="kpis">
+    <div class="kpi"><b>${c.total}</b><span>보유 공구</span></div>
+    <div class="kpi"><b>${c.out.length}</b><span>지금 밖에 있음</span></div>
+    <div class="kpi ${long.length ? "bad" : ""}"><b>${long.length}</b><span>24시간 넘게 밖</span></div>
+    <div class="kpi ${c.expired.length ? "bad" : ""}"><b>${c.expired.length}</b><span>교정 만료</span></div>
+    <div class="kpi ${c.soon.length ? "warn" : ""}"><b>${c.soon.length}</b><span>20일 안 교정</span></div></div>`;
+  const outList = c.out.length ? c.out.map(x => `<div class="row-item ${x.long ? "bad" : ""}">
+      <b>${esc(x.toolId)}</b><span>${esc(itemName(x.toolId))}</span><span class="grow"></span>
+      <span>${esc(NAME(x.outBy))} · ${esc(x.work || "작업현황 없음")}</span><span class="${x.long ? "t-bad" : "muted"}">${fmtTs(x.ts)}부터 ${hoursStr(x.hours)}</span></div>`).join("")
+    : '<div class="empty sm">지금 밖에 있는 공구가 없습니다.</div>';
+  const cal = c.cal.filter(x => x.left <= 60).map(x => `<div class="row-item ${x.left < 0 ? "bad" : x.left <= 20 ? "warn" : ""}">
+      <b>${esc(x.id)}</b><span>${esc(x.name)}</span><span class="grow"></span><span>${x.calDue}</span>
+      <span class="chip ${x.left < 0 ? "bad" : x.left <= 20 ? "warn" : ""}">${x.left < 0 ? `${-x.left}일 지남` : `D-${x.left}`}</span></div>`).join("")
+    || '<div class="empty sm">60일 안에 교정 만료되는 공구가 없습니다.</div>';
+  const d = D[st.src];
+  const outSet = new Set(c.out.map(x => x.toolId));
+  const q = st.q.trim();
+  const items = Object.entries(d.items).filter(([id, it]) => !q || id.includes(q.toUpperCase()) || (it.name || "").includes(q)).sort((a, b) => a[0].localeCompare(b[0]));
+  const list = items.map(([id, it]) => `<tr data-id="${esc(id)}"><td><b>${esc(id)}</b></td><td>${esc(it.name)}</td><td>${esc(it.kind)}</td><td>${esc(it.box || "")}</td>
+      <td>${outSet.has(id) ? '<span class="chip info">밖</span>' : '<span class="chip">안</span>'}</td><td>${it.calDue || ""}</td></tr>`).join("");
+  return `${kpi}
+    <section class="card"><h2>지금 밖에 있는 공구</h2><p class="sub">공구통 기록에서 종료일시가 비어 있는 것 · 24시간 넘으면 빨강</p>${outList}</section>
+    <section class="card"><h2>교정 일정 (60일 안)</h2><p class="sub">교정 만료 뒤 불출은 분석 탭 '공구5 관리 점검'에 빨갛게 나옵니다</p>${cal}</section>
+    <section class="card"><h2>공구 목록</h2>
+      <input class="find" id="find" placeholder="공구ID · 이름 찾기" value="${esc(st.q)}">
+      <div class="tbl"><table><thead><tr><th>공구ID</th><th>이름</th><th>분류</th><th>공구통</th><th>상태</th><th>교정 만료</th></tr></thead><tbody>${list}</tbody></table></div>
+      ${canEdit ? '<p class="sub">행을 누르면 고칠 수 있어요.</p>' : ""}
+    </section>${canEdit && st.src === "real" ? adminBox() : ""}`;
+}
+const itemName = id => (D[st.src].items[id] || {}).name || typeOf(id);
+function bindNow() {
+  const f = $("find"); if (f) f.oninput = () => { st.q = f.value; const pos = f.selectionStart; render().then(() => { const g = $("find"); g.focus(); g.setSelectionRange(pos, pos); }); };
+  if (canEdit) document.querySelectorAll("tr[data-id]").forEach(r => r.onclick = () => openItem(r.dataset.id));
+}
+
+/* ── 분석 ── */
+function analysisHtml() {
+  const dx = toolDx(T, null);
+  const dxHtml = dx.length ? dx.map(c => `<div class="dx ${c.grade === "주의" ? "warn" : ""}"><b>${esc(c.id)} ${esc(c.title)}</b><p>${esc(c.summary)}</p><p class="sub">조치: ${esc(c.actions.slice(0, 2).join(" · "))}</p></div>`).join("")
+    : '<div class="dx good"><b>공구 쪽 문제 신호가 없어요</b></div>';
+  const o = T.occ;
+  // 공구1
+  const q1 = o.qty.map(q => `<div class="qrow"><div class="ql"><b>${esc(q.name)}</b><span>${q.n}개 · 최대 동시 ${q.max}</span></div>
+      <div class="qb"><i style="width:${Math.min(100, q.util * 100 * 2)}%"></i><em style="width:${Math.min(100, q.satShare * 100 * 2)}%"></em></div>
+      <div class="qv">${pct(q.util)}<small>다 나감 ${pct(q.satShare)}</small></div><span class="chip ${q.level === "부족" ? "bad" : q.level === "남음" ? "" : "good"}">${q.level}</span></div>`).join("");
+  // 공구2
+  const mx = Math.max(0.01, ...o.heat.flat());
+  const q2 = `<div class="heat"><span></span>${Array.from({ length: 9 }, (_, h) => `<span class="hh">${WORK_START + h}</span>`).join("")}
+    ${["월", "화", "수", "목", "금"].map((w, i) => `<span class="hd">${w}</span>${o.heat[i].map(v => `<span class="hc" style="--a:${(v / mx).toFixed(2)}" title="평균 ${v.toFixed(1)}개">${v >= 0.5 ? Math.round(v) : ""}</span>`).join("")}`).join("")}</div>`;
+  // 공구3
+  const q3 = T.profile.map(p => `<tr><td><b>${p.proc}</b><br><small>${p.nos}개 넘버</small></td>
+      <td>${(T.need.get(p.proc) || []).map(t => `<span class="chip info">${esc(nameOfType(t))}</span>`).join(" ") || "-"}</td>
+      <td>${p.tools.filter(t => !(T.need.get(p.proc) || []).includes(t.type)).slice(0, 4).map(t => `${esc(t.name)} ${pct(t.share)}`).join(" · ") || ""}</td></tr>`).join("");
+  // 공구4
+  const byProc = new Map();
+  for (const w of T.work) { const g = byProc.get(w.proc) || { n: 0, h: 0, d: 0 }; g.n++; g.h += w.h; g.d += w.days; byProc.set(w.proc, g); }
+  const mh = Math.max(1, ...[...byProc.values()].map(g => g.h / g.n));
+  const q4 = [...byProc.entries()].sort().map(([p, g]) => `<div class="qrow"><div class="ql"><b>${p}</b><span>넘버 ${g.n}개 · 평균 ${Math.round(g.d / g.n)}일</span></div>
+      <div class="qb"><i style="width:${(g.h / g.n) / mh * 100}%"></i></div><div class="qv">${Math.round(g.h / g.n)}시간<small>넘버당 공구 사용</small></div></div>`).join("");
+  // 공구5
+  const groups = new Map(); for (const c of T.checks) { if (!groups.has(c.k)) groups.set(c.k, []); groups.get(c.k).push(c); }
+  const q5 = [...groups.entries()].map(([k, arr]) => `<details ${arr[0].lv === "bad" ? "open" : ""}><summary><span class="chip ${arr[0].lv}">${arr.length}</span> ${esc(k)}</summary>
+      ${arr.slice(0, 12).map(c => `<div class="row-item ${c.lv}"><b>${esc(c.x.toolId)}</b><span>${fmtTs(c.x.ts)}</span><span>${esc(NAME(c.x.outBy))}</span><span>${esc(c.x.work || "")}</span><span class="grow"></span><span>${esc(c.note)}</span></div>`).join("")}
+      ${arr.length > 12 ? `<p class="sub">외 ${arr.length - 12}건</p>` : ""}</details>`).join("") || '<div class="empty sm">점검할 기록이 없습니다.</div>';
+  // 공구6
+  const q6 = T.cal.map(c => `<div class="row-item ${c.left < 0 ? "bad" : c.left <= 20 ? "warn" : ""}"><b>${esc(c.id)}</b><span>${esc(c.name)}</span><span class="grow"></span>
+      <span>만료 ${c.calDue} (${c.left < 0 ? `${-c.left}일 지남` : `D-${c.left}`})</span>
+      <span class="chip ${c.left < 0 ? "bad" : "info"}">${c.left < 0 ? "지금 보내기" : c.best ? `${Number(c.best.w.slice(5, 7))}/${Number(c.best.w.slice(8))} 주에 보내기 (해당 작업 ${c.best.dem}일)` : "이번 주 보내기"}</span></div>`).join("")
+    || '<div class="empty sm">90일 안에 교정 만료되는 공구가 없습니다.</div>';
+  // 공구7
+  const types = [...new Set(T.demand.flatMap(r => r.cells.map(c => c.type)))];
+  const q7 = types.length ? `<div class="tbl"><table class="dem"><thead><tr><th>날짜</th><th>작업</th>${types.map(t => `<th>${esc(nameOfType(t))}</th>`).join("")}</tr></thead><tbody>
+      ${T.demand.map(r => `<tr><td>${r.d.slice(5).replace("-", "/")}</td><td>${r.n}</td>${types.map(t => { const c = r.cells.find(x => x.type === t); return c ? `<td class="${c.short ? "t-bad" : ""}">${c.want}/${c.have}</td>` : "<td></td>"; }).join("")}</tr>`).join("")}</tbody></table></div>`
+    : '<div class="empty sm">2주 안 작업일정이 없거나 필요 공구 정보가 없습니다.</div>';
+  return `<section class="card"><h2>공구 진단</h2>${dxHtml}</section>
+    <section class="card"><h2>공구1 수량 적정성</h2><p class="sub">최근 ${st.months}개월 근무 시간(${WORK_START}~17시) 기준 · 막대 = 가동률, 진한 부분 = 다 나가 있던 시간 · 하나뿐인 공구는 20%, 여러 개는 10% 넘게 다 나가면 '부족'</p>${q1}</section>
+    <section class="card"><h2>공구2 붐비는 시간</h2><p class="sub">요일 × 시간대별 평균 밖에 나가 있는 공구 수</p>${q2}</section>
+    <section class="card"><h2>공구3 공정별 사용 공구</h2><p class="sub">그 공정 넘버의 절반 넘게 쓴 공구 = 필요 공구 (작업일정 공구 게이트 기준)</p>
+      <div class="tbl"><table><thead><tr><th>공정</th><th>필요 공구</th><th>가끔 쓰는 공구</th></tr></thead><tbody>${q3}</tbody></table></div>
+      ${canEdit ? `<button class="btn" id="saveNeed">이 필요 공구를 기준으로 저장</button>` : ""}</section>
+    <section class="card"><h2>공구4 작업별 공구 사용 시간</h2><p class="sub">넘버 하나에 공구를 쓴 시간 합 — 실제 작업 시간에 가장 가까운 기록 (인시 기준으로 쓸 수 있어요)</p>${q4 || '<div class="empty sm">작업현황(넘버)이 있는 기록이 없습니다.</div>'}</section>
+    <section class="card"><h2>공구5 관리 점검</h2>${q5}</section>
+    <section class="card"><h2>공구6 교정 일정 계획</h2><p class="sub">90일 안 만료 · 그 전에 필요 작업이 가장 적은 주를 제안</p>${q6}</section>
+    <section class="card"><h2>공구7 다음 2주 공구 수요</h2><p class="sub">작업일정 기준 · 칸 = 필요(동시) / 쓸 수 있는 수 (교정 만료·안 돌아온 공구 제외) · 빨강 = 모자람</p>${q7}</section>`;
+}
+const nameOfType = t => { for (const [id, it] of Object.entries(D[st.src].items)) if (typeOf(id) === t) return it.name; return t; };
+
+/* ── 관리자: CSV 올리기 · 공구 추가 ── */
+function adminBox() {
+  return `<section class="card"><h2>담당자</h2>
+    <p class="sub">공구통 기록 CSV (일시,공구ID,불출자,반납자,작업현황,종료일시,공구통) — 같은 줄(일시+공구ID)은 두 번 들어가지 않습니다.</p>
+    <input type="file" id="csvFile" accept=".csv,text/csv">
+    <div class="row-acts"><button class="btn" id="addItem">공구 추가</button></div></section>`;
+}
+function bindAdmin() {
+  const f = $("csvFile"); if (f) f.onchange = () => importCsv(f.files[0]);
+  const a = $("addItem"); if (a) a.onclick = () => openItem(null);
+  const s = $("saveNeed"); if (s) s.onclick = saveNeed;
+}
+const parseTs = v => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec((v || "").trim()); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5]) : null; };
+function parseCsv(text) {
+  const rows = [], re = /("([^"]|"")*"|[^,\n\r]*)(,|\r?\n|$)/g;
+  let row = [], m;
+  text = text.replace(/^﻿/, "");
+  while ((m = re.exec(text)) && m[0] !== "") {
+    let v = m[1]; if (v.startsWith('"')) v = v.slice(1, -1).replace(/""/g, '"');
+    row.push(v);
+    if (m[3] !== ",") { rows.push(row); row = []; }
+  }
+  return rows;
+}
+async function importCsv(file) {
+  if (!file) return;
+  const rows = parseCsv(await file.text());
+  const head = (rows.shift() || []).map(h => h.trim());
+  const col = n => head.indexOf(n);
+  const need = ["일시", "공구ID", "불출자"];
+  if (need.some(n => col(n) < 0)) { toast("CSV 첫 줄에 일시·공구ID·불출자 칸이 있어야 해요"); return; }
+  const upd = {}; let bad = 0;
+  for (const r of rows) {
+    const ts = parseTs(r[col("일시")]), id = (r[col("공구ID")] || "").trim();
+    if (!ts || !id || id.length > 20) { if (r.join("").trim()) bad++; continue; }
+    const x = { ts, toolId: id, outBy: (r[col("불출자")] || "").trim().slice(0, 40) };
+    const inBy = col("반납자") >= 0 ? (r[col("반납자")] || "").trim() : ""; if (inBy) x.inBy = inBy.slice(0, 40);
+    const work = col("작업현황") >= 0 ? (r[col("작업현황")] || "").trim() : ""; if (work) x.work = work.slice(0, 20);
+    const end = col("종료일시") >= 0 ? parseTs(r[col("종료일시")]) : null; if (end) x.endTs = end;
+    const box = col("공구통") >= 0 ? (r[col("공구통")] || "").trim() : ""; if (box) x.box = box.slice(0, 20);
+    upd[`${toolKeyTime(ts)}_${id}`.replace(/[.#$\[\]\/]/g, "_")] = x;
+  }
+  const n = Object.keys(upd).length;
+  if (!n) { toast("올릴 줄이 없습니다"); return; }
+  if (!confirm(`공구통 기록 ${n}줄을 올릴까요?${bad ? ` (읽지 못한 줄 ${bad}개는 건너뜀)` : ""}`)) return;
+  try {
+    const keys = Object.keys(upd);
+    for (let i = 0; i < keys.length; i += 400) await update(ref(db, ROOT.real + "/log"), Object.fromEntries(keys.slice(i, i + 400).map(k => [k, upd[k]])));
+    D.real = null; toast(`${n}줄 올림`); set(ref(db, "logs/" + Date.now()), { user: me, action: "TOOLS_IMPORT", details: { n }, timestamp: Date.now() }).catch(() => {});
+    render();
+  } catch (e) { console.error(e); toast("올리지 못했습니다: Firebase 규칙(tools) 게시를 확인하세요"); }
+}
+async function saveNeed() {
+  const upd = {};
+  for (const p of T.profile) upd[p.proc] = Object.fromEntries(p.need.map(t => [t, 1]));
+  try { await set(ref(db, ROOT[st.src] + "/need"), upd); D[st.src] = null; toast("필요 공구를 저장했습니다"); render(); } catch (e) { toast("저장 실패"); }
+}
+function openItem(id) {
+  const it = id ? D[st.src].items[id] : { kind: "일반" };
+  $("sheet").innerHTML = `<h3>${id ? esc(id) + " 고치기" : "공구 추가"}<button class="x">✕</button></h3>
+    <div class="f2"><div class="fld"><label>공구ID</label><input id="iId" value="${esc(id || "")}" ${id ? "disabled" : ""} placeholder="예: TQ-05" maxlength="20"></div>
+    <div class="fld"><label>이름</label><input id="iName" value="${esc(it.name || "")}" maxlength="40"></div>
+    <div class="fld"><label>분류</label><select id="iKind">${["일반", "교정", "특수", "키트"].map(k => `<option ${it.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+    <div class="fld"><label>공구통</label><input id="iBox" value="${esc(it.box || "")}" maxlength="20"></div>
+    <div class="fld"><label>교정 만료일</label><input id="iCal" type="date" value="${it.calDue || ""}"></div></div>
+    <div class="row-acts"><button class="btn primary" id="iSave">저장</button></div>`;
+  $("sheetBack").classList.add("show");
+  $("sheet").querySelector(".x").onclick = () => $("sheetBack").classList.remove("show");
+  $("iSave").onclick = async () => {
+    const key = (id || $("iId").value.trim().toUpperCase());
+    if (!/^[A-Z0-9-]{1,20}$/.test(key) || !$("iName").value.trim()) return toast("공구ID(영문·숫자·-)와 이름을 넣어 주세요");
+    const v = { name: $("iName").value.trim(), kind: $("iKind").value };
+    if ($("iBox").value.trim()) v.box = $("iBox").value.trim();
+    if ($("iCal").value) v.calDue = $("iCal").value;
+    try { await set(ref(db, `${ROOT[st.src]}/items/${key}`), v); D[st.src] = null; $("sheetBack").classList.remove("show"); toast("저장했습니다"); render(); }
+    catch (e) { toast("저장 실패: 규칙을 확인하세요"); }
+  };
+}
+$("sheetBack").onclick = e => { if (e.target === $("sheetBack")) $("sheetBack").classList.remove("show"); };
+
+/* ── 툴바 ── */
+document.querySelectorAll("#tabSeg button").forEach(b => b.onclick = () => { st.tab = b.dataset.t; history.replaceState(null, "", st.tab === "an" ? "#an" : "#"); render(); });
+document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => { st.src = b.dataset.src; try { localStorage.setItem("tools.src", st.src); } catch (e) {} render(); });
+document.querySelectorAll("#perSeg button").forEach(b => b.onclick = () => { st.months = Number(b.dataset.m); try { localStorage.setItem("tools.months", st.months); } catch (e) {} render(); });
+
+try { const u = (await get(ref(db, "users/" + me))).val() || {}; if (u.materialAdmin === true || u.requestAdmin === true) { canSee = true; canEdit = true; } } catch (e) {}
+info.testInfo = await val(STATS_TEST_ROOT + "/info");
+const [r, t] = await Promise.all([load("real"), load("test")]);
+const has = x => Object.keys(x.log).length || Object.keys(x.items).length;
+const saved = localStorage.getItem("tools.src");
+st.src = saved && has(saved === "test" ? t : r) ? saved : has(r) ? "real" : has(t) ? "test" : "real";
+render();
+</script>
+</body>
+</html>

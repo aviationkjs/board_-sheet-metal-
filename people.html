@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="session-guard.js?v=20261130"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1F1F22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="성능보드판">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<script src="pwa.js?v=20261124" defer></script>
+<title>인력 현황</title>
+<link rel="stylesheet" href="tokens.css?v=20261116">
+<link rel="stylesheet" href="header.css?v=20261204b">
+<link rel="stylesheet" href="work-pages.css?v=20261204">
+<script src="work-nav.js?v=20261204b" defer></script>
+<style>
+  .days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:6px;overflow-x:auto;padding-bottom:4px}
+  .day{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-radius:8px;padding:6px 2px}
+  .day:hover{background:var(--panel-2)}
+  .day.today{outline:2px solid var(--warn)}
+  .day .bars{display:flex;align-items:flex-end;gap:3px;height:96px}
+  .day .bars i{display:block;width:12px;border-radius:3px 3px 0 0}
+  .day .bars .need{background:var(--muted);opacity:.55}
+  .day .bars .av{background:var(--good)}
+  .day.warn .bars .av{background:var(--warn)} .day.bad .bars .av{background:var(--late)}
+  .day b{font-size:12px} .day small{font-size:10px;color:var(--muted)}
+  .lg{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:6px 0 0}
+  .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .teams{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .grid{overflow-x:auto}
+  .grid table{border-collapse:collapse;font-size:12px;white-space:nowrap}
+  .grid th,.grid td{border:1px solid var(--color-border);padding:4px 6px;text-align:center;min-width:42px}
+  .grid th:first-child,.grid td:first-child{position:sticky;left:0;background:var(--panel);text-align:left;z-index:1}
+  .grid td.a{background:var(--color-warning-muted);color:var(--color-text-warning);font-weight:600}
+  .grid td.t1{background:var(--color-accent-muted)} .grid td.t3{background:var(--color-error-muted);font-weight:700}
+  .grid td.x{background:var(--color-error-muted);color:var(--color-text-error);font-weight:700}
+  .grid td.du{box-shadow:inset 0 -3px 0 var(--color-text-info)}
+  .grid .me td:first-child{font-weight:700}
+  .tk-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--color-border);font-size:13px}
+  .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .pick button{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+  .pick button.on{background:var(--accent);border-color:var(--accent);color:var(--color-on-accent)}
+  .pick button.off{opacity:.45}
+</style>
+</head>
+<body>
+  <header>
+    <a href="index.html" class="back-btn">← 보드</a>
+    <h1 class="page-title">인력 현황</h1>
+    <div class="header-side"><span class="user-chip" id="me"></span></div>
+  </header>
+  <div class="bar">
+    <div class="seg" id="rangeSeg"><button data-n="10">2주</button><button data-n="30">6주</button></div>
+    <div class="seg" id="srcSeg"><button data-src="real">실데이터</button><button data-src="test">테스트</button></div>
+    <span class="spacer"></span>
+    <span class="stat" id="stat">불러오는 중…</span>
+  </div>
+  <div class="banner" id="banner"></div>
+  <main class="wrap" id="view"></main>
+  <div class="back" id="sheetBack"><div class="sheet" id="sheet"></div></div>
+  <div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, get, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { authReady } from "./auth-ready.js?v=20261130";
+import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202b";
+import { TEST_USERS } from "./stats-test-gen.js?v=20261204";
+import { namer } from "./analytics-ledger.js?v=20261202b";
+import { crewDays, crewDx, membersOf, TEAMS } from "./crew-calc.js?v=20261204";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
+  authDomain: "board-sheet-metal.firebaseapp.com",
+  databaseURL: "https://board-sheet-metal-default-rtdb.firebaseio.com",
+  projectId: "board-sheet-metal",
+  storageBucket: "board-sheet-metal.firebasestorage.app",
+  messagingSenderId: "300454183349",
+  appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
+});
+await authReady(app);
+const db = getDatabase(app);
+const me = localStorage.getItem("username");
+if (!me) location.replace("index.html");
+document.getElementById("me").textContent = me;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const r1 = v => Math.round(v * 10) / 10;
+const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+const PATH = {
+  real: { events: "events", duty: "duty", tasks: "workGantt/tasks" },
+  test: { events: STATS_TEST_ROOT + "/events", duty: STATS_TEST_ROOT + "/duty", tasks: STATS_TEST_ROOT + "/gantt/tasks" },
+};
+const st = { src: null, n: 10 };
+try { const n = Number(localStorage.getItem("people.n")); if ([10, 30].includes(n)) st.n = n; } catch (e) {}
+const D = { real: null, test: null };
+let users = {}, canSee = me === "admin", canEdit = me === "admin", testInfo = null, rows = [], NAME = n => n;
+
+function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2200); }
+const val = async p => { try { return (await get(ref(db, p))).val(); } catch (e) { console.warn("읽기 실패", p, e); return null; } };
+async function load(src) {
+  if (D[src]) return D[src];
+  const P = PATH[src];
+  const [events, duty, tasks] = await Promise.all([val(P.events), val(P.duty), val(P.tasks)]);
+  const members = src === "test" ? TEAMS.flatMap(t => (TEST_USERS[t] || []).map(n => ({ name: n, team: t }))) : membersOf(users);
+  return (D[src] = { events: events || {}, duty: duty || {}, tasks: tasks || {}, members });
+}
+
+async function render() {
+  const d = await load(st.src);
+  rows = crewDays({ members: d.members, events: d.events, duty: d.duty, tasks: d.tasks, days: st.n });
+  NAME = namer(d.members.map(m => m.name), canSee, me);
+  document.querySelectorAll("#rangeSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.n) === st.n));
+  document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.src === st.src));
+  $("banner").classList.toggle("on", st.src === "test");
+  $("banner").textContent = `테스트 자료${testInfo && testInfo.set ? ` · 세트 ${testInfo.set} '${testInfo.setName || ""}'` : ""} — 실제 근무 일정이 아닙니다`;
+  $("stat").textContent = `${d.members.length}명 · 작업 ${Object.keys(d.tasks).length}`;
+  if (!d.members.length) {
+    $("view").innerHTML = `<div class="empty">${st.src === "real" ? "소속(성능/수명)이 정해진 회원이 없습니다.<br>회원 관리에서 소속을 정해 주세요." : "테스트 자료가 없습니다. 테스트 데이터 관리에서 세트를 다시 넣어 주세요 (v4)."}</div>`;
+    return;
+  }
+  const t = rows[0];
+  const dx = crewDx(rows, NAME);
+  const todayCard = `<section class="card"><h2>${t.today ? "오늘" : md(t.d)} 인력</h2>
+    <div class="kpis"><div class="kpi ${t.level === "bad" ? "bad" : t.level === "warn" ? "warn" : ""}"><b>${r1(t.avail)} / ${t.need}</b><span>가용 / 필요 (명)</span></div>
+    ${TEAMS.map(tm => `<div class="kpi ${t.teams[tm].level === "bad" ? "bad" : t.teams[tm].level === "warn" ? "warn" : ""}"><b>${r1(t.teams[tm].avail)} / ${t.teams[tm].need}</b><span>${tm} (전체 ${t.teams[tm].all}명)</span></div>`).join("")}
+    <div class="kpi"><b>${t.away.length}</b><span>빠지는 사람</span></div></div>
+    <p class="sub" style="margin-top:8px">${t.away.length ? "빠짐: " + t.away.map(a => `${esc(NAME(a.name))}${a.w < 1 ? "(반)" : ""}`).join(", ") + " · " : ""}${t.duty ? `사역: ${esc(NAME(t.duty))} (0.5명)` : ""}${t.unassigned.length ? ` · 담당 없는 작업 ${t.unassigned.length}개` : ""}</p></section>`;
+  const mx = Math.max(1, ...rows.map(r => Math.max(r.need, r.avail)));
+  const chart = `<section class="card"><h2>날짜별 필요 vs 가용</h2><p class="sub">회색 = 필요(작업마다 담당 수, 없으면 2명) · 색 = 가용(소속 인원 − 휴가·교육·출장 − 사역 0.5) · 날짜를 누르면 그날 작업과 담당</p>
+    <div class="days">${rows.map((r, i) => `<div class="day ${r.level} ${r.today ? "today" : ""}" data-i="${i}">
+      <div class="bars"><i class="need" style="height:${r.need / mx * 96}px"></i><i class="av" style="height:${r.avail / mx * 96}px"></i></div>
+      <b>${md(r.d)}</b><small>${DOW[new Date(r.d).getDay()]} · ${r.need}/${r1(r.avail)}</small></div>`).join("")}</div>
+    <div class="lg"><span><i style="background:var(--good)"></i>여유</span><span><i style="background:var(--warn)"></i>90% 넘음</span><span><i style="background:var(--late)"></i>모자람</span></div></section>`;
+  // 사람 × 날짜 (담당자·관리자는 전체, 나머지는 내 줄만)
+  const people = canSee ? d.members : d.members.filter(m => m.name === me);
+  const grid = people.length ? `<section class="card"><h2>사람 × 날짜</h2><p class="sub">숫자 = 그날 담당 작업 수 · 휴/반/교/출 = 근무 일정 · 밑줄 = 사역 · 빨강 = 빠지는 날인데 담당이 있음${canSee ? "" : " · 내 줄만 보여요"}</p>
+    <div class="grid"><table><thead><tr><th>이름</th>${rows.map(r => `<th>${md(r.d)}</th>`).join("")}</tr></thead><tbody>
+    ${people.map(m => `<tr class="${m.name === me ? "me" : ""}"><td>${esc(NAME(m.name))} <small class="muted">${m.team}</small></td>${rows.map(r => {
+      const p = r.people.get(m.name) || { away: 0, tasks: [] };
+      const ab = p.away >= 1 ? awayLabel(d.events, m.name, r.d) : p.away ? "반" : "";
+      const cls = [p.away >= 1 && p.tasks.length ? "x" : p.away ? "a" : p.tasks.length >= 3 ? "t3" : p.tasks.length ? "t1" : "", p.duty ? "du" : ""].join(" ");
+      return `<td class="${cls}" title="${esc(p.tasks.join(", "))}">${ab}${p.tasks.length ? (ab ? "·" : "") + p.tasks.length : ""}</td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div></section>` : "";
+  const dxHtml = dx.length ? `<section class="card"><h2>인력 진단</h2>${dx.map(c => `<div class="dx ${c.grade === "주의" ? "warn" : ""}"><b>${c.id} ${esc(c.title)}</b><p>${esc(c.summary)}</p><p class="sub">조치: ${esc(c.actions.slice(0, 2).join(" · "))}</p></div>`).join("")}</section>` : "";
+  $("view").innerHTML = todayCard + dxHtml + chart + grid;
+  document.querySelectorAll(".day").forEach(el => el.onclick = () => openDay(Number(el.dataset.i)));
+}
+function awayLabel(events, name, d) {
+  for (const e of Object.values(events)) if (e && e.people && e.people[name] && d >= e.date && d <= (e.endDate || e.date)) return { 휴가: "휴", 교육: "교", 출장: "출", 부재: "부", 반차: "반" }[e.type] || "";
+  return "";
+}
+
+/* 날짜 시트: 그날 작업 · 담당 바꾸기 */
+function openDay(i) {
+  const r = rows[i], d = D[st.src];
+  const free = d.members.filter(m => { const p = r.people.get(m.name); return p && p.away < 1; });
+  const body = r.tasks.length ? r.tasks.sort((a, b) => a.no.localeCompare(b.no)).map(t => `<div class="tk-row"><b>${esc(t.no)}</b><span class="chip">${esc(t.cat || "")}</span>
+      <span class="${t.crewList.length < t.need ? "t-bad" : "muted"}">담당 ${t.crewList.length}/${t.need}</span><span class="grow"></span>
+      <span>${t.crewList.map(n => esc(NAME(n))).join(", ") || "없음"}</span>
+      ${canEdit ? `<div class="pick" style="width:100%">${d.members.filter(m => !t.cat || m.team === t.cat || t.crewList.includes(m.name)).map(m => {
+        const p = r.people.get(m.name) || {}; const on = t.crewList.includes(m.name);
+        return `<button class="${on ? "on" : ""} ${p.away >= 1 ? "off" : ""}" data-t="${esc(t.id)}" data-n="${esc(m.name)}">${esc(m.name)}${p.away >= 1 ? " (빠짐)" : p.tasks && p.tasks.length ? ` (${p.tasks.length})` : ""}</button>`;
+      }).join("")}</div>` : ""}</div>`).join("") : '<div class="empty sm">그날 작업이 없습니다.</div>';
+  $("sheet").innerHTML = `<h3>${md(r.d)} (${DOW[new Date(r.d).getDay()]}) 인력<button class="x">✕</button></h3>
+    <p class="sub">필요 ${r.need}명 · 가용 ${r1(r.avail)}명 · 빠짐 ${r.away.map(a => esc(NAME(a.name))).join(", ") || "없음"}${r.duty ? ` · 사역 ${esc(NAME(r.duty))}` : ""}</p>
+    ${body}
+    ${canEdit ? '<p class="sub" style="margin-top:8px">이름을 누르면 그 작업의 담당이 바뀝니다 (작업일정과 같은 자료). 괄호 숫자 = 그날 이미 맡은 작업 수.</p>' : ""}
+    <p class="sub">일할 수 있는 사람: ${free.map(m => esc(NAME(m.name))).join(", ")}</p>`;
+  $("sheetBack").classList.add("show");
+  $("sheet").querySelector(".x").onclick = () => $("sheetBack").classList.remove("show");
+  $("sheet").querySelectorAll("[data-t]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.t, n = b.dataset.n, on = b.classList.contains("on");
+    try {
+      await update(ref(db, `${PATH[st.src].tasks}/${id}`), { [`crew/${n}`]: on ? null : true, by: me, updatedAt: Date.now() });
+      const t = d.tasks[id]; t.crew = t.crew || {}; if (on) delete t.crew[n]; else t.crew[n] = true;
+      await render(); openDay(i);
+    } catch (e) { console.error(e); toast("저장 실패: 규칙을 확인하세요"); }
+  });
+}
+$("sheetBack").onclick = e => { if (e.target === $("sheetBack")) $("sheetBack").classList.remove("show"); };
+
+document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { st.n = Number(b.dataset.n); try { localStorage.setItem("people.n", st.n); } catch (e) {} render(); });
+document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => { st.src = b.dataset.src; try { localStorage.setItem("people.src", st.src); } catch (e) {} render(); });
+
+users = (await val("users")) || {};
+const u = users[me] || {};
+if (u.materialAdmin === true || u.requestAdmin === true) { canSee = true; canEdit = true; }
+testInfo = await val(STATS_TEST_ROOT + "/info");
+const [r, t] = await Promise.all([load("real"), load("test")]);
+const has = x => Object.keys(x.tasks).length || Object.keys(x.events).length;
+const saved = localStorage.getItem("people.src");
+st.src = saved && has(saved === "test" ? t : r) ? saved : has(r) && r.members.length ? "real" : has(t) ? "test" : "real";
+render();
+</script>
+</body>
+</html>
