@@ -123,7 +123,7 @@ export function makeToolLog(setNo = 1, tasks = {}, events = {}, items = makeTool
   const busy = new Map();                               // toolId → 다시 꺼낼 수 있는 시각
   const log = [];
   let longLeft = setNo === 2 ? 3 : setNo === 1 ? 1 : 0;
-  const p = setNo === 3 ? 0.3 : 0.35;
+  const p = setNo === 3 ? 0.5 : 0.6;
   const list = Object.values(tasks).filter(t => t.startAt && t.crew).sort((a, b) => a.startAt - b.startAt);
   // 날짜 순으로 만들어야 '꺼낼 수 있는지'가 맞음 → (날짜, 작업) 쌍을 모아서 정렬
   const slots = [];
@@ -138,11 +138,13 @@ export function makeToolLog(setNo = 1, tasks = {}, events = {}, items = makeTool
       const aw = away.get(d)?.get(u) || 0;
       if (aw >= 1 || r() > p * (1 - aw)) continue;
       const prefs = PROC_TOOLS[t.process] || ["DR"];
-      const pref = prefs[Math.floor(r() * prefs.length)];
+      let pref = prefs[Math.floor(r() * prefs.length)];
+      const heavyTq = setNo === 2 && prefs.includes("TQ") && r() < 0.75;      // 세트 2: 토크 작업이 몰림 → 토크 렌치 부족
+      if (heavyTq) pref = "TQ";
       const out = tsOf(d) - 3600e3 + int(0, 150) * 60e3;               // 08:00 ~ 10:30 KST
       const tool = (byPrefix.get(pref) || []).find(x => (busy.get(x.id) || 0) <= out);
       if (!tool) continue;                                               // 다 나가 있음 → 기다림 (기록 없음)
-      let end = out + int(60, 420) * 60e3;
+      let end = out + (heavyTq ? int(300, 480) : int(60, 420)) * 60e3;
       if (longLeft && now - out < 25 * DAY && ["TQ", "HL", "SQ", "RG"].includes(pref)) {
         longLeft--;
         end = setNo === 2 ? null : out + 30 * 3600e3;                     // 세트 2: 아직 안 돌아옴 · 세트 1: 하룻밤 넘김

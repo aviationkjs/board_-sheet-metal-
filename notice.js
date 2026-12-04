@@ -650,13 +650,15 @@ function itemsOn(key) {
       }
     }
   }
-  if ($("layerEvent").checked) {
+  if ($("layerEvent").checked || $("layerWork").checked) {
     for (const id in events) {
       const ev = events[id];
       if (!ev || !ev.date) continue;
+      if (isWork(ev) ? !$("layerWork").checked : !$("layerEvent").checked) continue;
       const to = ev.endDate || ev.date;
       if (key >= ev.date && key <= to) {
-        out.push({ kind: "event", id, title: ev.title || "(제목 없음)", color: ev.color || "blue",
+        const tt = ev.title || "(제목 없음)";
+        out.push({ kind: "event", id, title: isWork(ev) && !tt.includes(ev.type) ? `${ev.type}·${tt}` : tt, color: ev.color || "blue", work: isWork(ev),
                    start: key === ev.date, from: ev.date, to, author: ev.author || "" });
       }
     }
@@ -760,6 +762,35 @@ function gotoNotice(id) {
   if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+/* ── 근무 일정 (휴가·교육 등) — 인력 현황(people.html)이 type·people 로 가용 인원을 셉니다 ── */
+const WORK_TYPES = ["휴가", "반차", "교육", "출장", "당직", "부재"];
+const TYPE_COLOR = { 휴가: "green", 반차: "teal", 교육: "purple", 출장: "orange", 당직: "pink", 부재: "pink" };
+const isWork = ev => ev && WORK_TYPES.includes(ev.type);
+const peopleOf = ev => Object.keys((ev && ev.people) || {});
+let pickPeople = new Set();
+function evType() { return (document.querySelector('input[name="eType"]:checked') || {}).value || "일반"; }
+function autoTitle() {
+  const t = evType(), ps = [...pickPeople];
+  if (t === "일반" || !ps.length) return "";
+  return ps.length === 1 ? `${ps[0]} ${t}` : `${t} (${ps[0]} 외 ${ps.length - 1}명)`;
+}
+function renderPeoplePick() {
+  const q = ($("ePeopleFind").value || "").trim();
+  const names = Object.keys(roster || {}).filter(n => !/^admin$/i.test(n)).sort((a, b) => a.localeCompare(b, "ko"));
+  if (username && !names.includes(username)) names.unshift(username);
+  const list = names.filter(n => !q || n.includes(q) || pickPeople.has(n));
+  $("ePeople").innerHTML = list.map(n => `<label><input type="checkbox" value="${esc(n)}" ${pickPeople.has(n) ? "checked" : ""}><span>${esc(n)}${n === username ? " (나)" : ""}</span></label>`).join("")
+    || '<span class="muted">맞는 이름이 없습니다</span>';
+  $("ePeople").querySelectorAll("input").forEach(i => i.onchange = () => { i.checked ? pickPeople.add(i.value) : pickPeople.delete(i.value); syncWorkForm(); });
+}
+function syncWorkForm() {
+  const t = evType(), work = t !== "일반";
+  $("ePeopleBox").hidden = !work;
+  if (work) $("eColor").value = TYPE_COLOR[t] || $("eColor").value;
+  $("eTitleHint").textContent = work ? `비우면 '${autoTitle() || "이름 " + t}'` : "";
+  $("eTitle").placeholder = work ? (autoTitle() || `이름 ${t}`) : "예) 정기 검사";
+}
+
 /* ── 일정 작성 · 수정 ──────────────────────────── */
 /* 등록은 전원, 고치고 지우는 것은 올린 사람과 담당자만 */
 let editingEvent = null;
@@ -778,21 +809,31 @@ function openEventDlg(id) {
   $("eFrom").value = ev ? (ev.date || "") : selected;
   $("eTo").value = ev ? (ev.endDate || "") : "";
   $("eColor").value = (ev && ev.color) || "blue";
+  const t = ev && WORK_TYPES.includes(ev.type) ? ev.type : "일반";
+  document.querySelectorAll('input[name="eType"]').forEach(r => { r.checked = r.value === t; });
+  pickPeople = new Set(ev ? peopleOf(ev) : [username]);
+  $("ePeopleFind").value = "";
+  renderPeoplePick(); syncWorkForm();
   $("eventDelete").hidden = !id;
   $("eventDlg").showModal();
 }
 
 $("eventForm").addEventListener("submit", async e => {
   if (!e.submitter || e.submitter.value !== "ok") return;
-  const title = $("eTitle").value.trim();
+  const type = evType();
+  if (type !== "일반" && !pickPeople.size) { alert("근무 일정은 사람을 한 명 이상 골라 주세요."); e.preventDefault(); return; }
+  const title = ($("eTitle").value.trim() || autoTitle()).slice(0, 40);
   const date = $("eFrom").value;
-  if (!title || !date) return;
+  if (!title) { alert("제목을 적어 주세요."); e.preventDefault(); return; }
+  if (!date) return;
   let endDate = $("eTo").value || null;
   if (endDate && endDate < date) endDate = date;
 
   if (editingEvent && !canEditEvent(editingEvent)) return;
 
-  const data = { title, date, endDate, color: $("eColor").value, updatedAt: Date.now(), updatedBy: username };
+  const data = { title, date, endDate, color: $("eColor").value, updatedAt: Date.now(), updatedBy: username,
+                 type, people: type === "일반" ? null : Object.fromEntries([...pickPeople].map(n => [n, true])) };
+  if (!editingEvent) { if (data.people === null) delete data.people; }
   try {
     if (editingEvent) {
       await update(ref(db, "events/" + editingEvent), data);
@@ -841,6 +882,10 @@ if (username) {
   $("calToday").onclick = () => { view = new Date(); selected = todayYmd(); renderCalendar(); };
   $("layerNotice").onchange = renderCalendar;
   $("layerEvent").onchange = renderCalendar;
+  try { $("layerWork").checked = localStorage.getItem("cal.work") !== "0"; } catch (e) {}
+  $("layerWork").onchange = () => { try { localStorage.setItem("cal.work", $("layerWork").checked ? "1" : "0"); } catch (e) {} renderCalendar(); };
+  document.querySelectorAll('input[name="eType"]').forEach(r => r.onchange = syncWorkForm);
+  $("ePeopleFind").oninput = renderPeoplePick;
 
   // 공지 부관리자 확인 (users/{id}.noticeAdmin — 사역표·자재소모와 같은 방식)
   get(ref(db, "users/" + username)).then(s => {

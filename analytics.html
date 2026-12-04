@@ -15,8 +15,8 @@
     <script src="pwa.js?v=20261124" defer></script>
     <title>자재 분석 - 성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261116">
-    <link rel="stylesheet" href="header.css?v=20261203">
-<script src="work-nav.js?v=20261204" defer></script>
+    <link rel="stylesheet" href="header.css?v=20261204b">
+<script src="work-nav.js?v=20261204b" defer></script>
     <link rel="stylesheet" href="pages.css?v=20261116">
     <style>
         .test-banner {
@@ -179,9 +179,12 @@
         import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261203";
         import { cardW, cardY, cardZ } from "./analytics-schedule.js?v=20261204";
         import { analyze } from "./work-schedule.js?v=20261204";
+        import { analyzeTools } from "./tool-analysis.js?v=20261204";
+        import { crewDays, membersOf, TEAMS } from "./crew-calc.js?v=20261204";
+        import { TEST_USERS } from "./stats-test-gen.js?v=20261204";
         import { morph } from "./analytics-motion.js?v=20261202b";
         import { buildInsights } from "./analytics-insight.js?v=20261202b";
-        import { diagnose } from "./analytics-diagnose.js?v=20261204";
+        import { diagnose } from "./analytics-diagnose.js?v=20261204b";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
         const firebaseConfig = {
@@ -210,7 +213,7 @@
         try { const n = Number(localStorage.getItem('analytics.n')); if ([0, 1, 3, 6].includes(n)) st.n = n; } catch (e) {}
         try { const t = localStorage.getItem('analytics.tab'); if (['basic', 'cross', 'ac', 'ins'].includes(t)) st.tab = t; } catch (e) {}
         let data = { stats: null, stats_test: null };
-        let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} }, tasksBy = { stats: {}, stats_test: {} };
+        let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} }, tasksBy = { stats: {}, stats_test: {} }, crewBy = {}, toolsBy = {};
         let sched = { key: null, S: null };   // 작업일정 분석은 자료(src)가 바뀔 때만 다시 계산
         // 이름 공개: admin · 자재소모 담당 · 자재청구 담당만 실명, 나머지는 '작업자 n'
         const me = localStorage.getItem('username') || '';
@@ -401,7 +404,13 @@
             const range = months.length > 1 ? `${months[0]} ~ ${months.at(-1)}` : months[0];
             const ctx = { rows: pickRows(lrows, months, st.cat), allRows: lrows, months, allMonths: all, metric: st.metric, unit: unitLabel,
                           W, name: NAME, sel: st.sel, range, cat: st.cat, items: itemsBy[st.src], now: Date.now() };
-            if (sched.key !== st.src) sched = { key: st.src, S: analyze(tasksBy[st.src] || {}, lrows, itemsBy[st.src], Date.now()) };
+            if (sched.key !== st.src) {
+                const tk = tasksBy[st.src] || {}, c = crewBy[st.src], t = toolsBy[st.src];
+                sched = { key: st.src, S: analyze(tk, lrows, itemsBy[st.src], Date.now()),
+                          crew: c && c.members.length ? crewDays({ members: c.members, events: c.events, duty: c.duty, tasks: tk, days: 10 }) : [],
+                          T: t && Object.keys(t.log || {}).length ? analyzeTools({ items: t.items || {}, logTree: t.log, tasks: tk, savedNeed: t.need }) : null };
+            }
+            ctx.crew = sched.crew; ctx.tools = sched.T;
             ctx.sched = sched.S;
             const A = byProcess(rows, months, st.metric, st.cat);
             const sum = A.reduce((s, o) => ({ req: s.req + o.req, use: s.use + o.use }), { req: 0, use: 0 });
@@ -517,7 +526,7 @@
             if (!list.length) return `<div class="card"><div class="empty">진단할 자료가 없습니다.</div></div>`;
             let html = '';
             // ① 진단: 신호를 엮어 무슨 일인지 · 왜일 수 있는지 · 확인할 것 · 할 일
-            const dx = diagnose(list, { name: NAME, rows: ctx.rows, sched: ctx.sched }).slice(0, 5);
+            const dx = diagnose(list, { name: NAME, rows: ctx.rows, sched: ctx.sched, crew: ctx.crew, tools: ctx.tools }).slice(0, 5);
             const li = arr => arr.map(t => `<li>${esc(t)}</li>`).join('');
             html += `<h2 class="dx-h">진단 <span class="muted">${esc(ctx.range || '')} · 원인 후보는 현장 확인용 초안</span></h2>`;
             html += dx.map((d, i) => `<div class="card dx dx-${d.grade}" id="dx-${i}" data-k="dx-${esc(d.id)}-${esc(d.key)}">
@@ -533,6 +542,7 @@
         }
         function goTo(go) {
             if (!go) return;
+            if (go.href) { location.href = go.href; return; }          // 인력·공구 진단 → 그 페이지로
             const tabChanged = go.tab && go.tab !== st.tab;
             if (go.tab) { st.tab = go.tab; try { localStorage.setItem('analytics.tab', st.tab); } catch (e) {} }
             if (go.sel) Object.assign(st.sel, go.sel);
@@ -619,6 +629,10 @@
                 val(LEDGER_ROOT), val(LEDGER_TEST_ROOT), val(CONFIG_PATH), val('materialConsumption/items'), val(STATS_TEST_ROOT + '/items'),
                 val('workGantt/tasks'), val(STATS_TEST_ROOT + '/gantt/tasks')]);
             tasksBy = { [STATS_ROOT]: gReal || {}, [STATS_TEST_ROOT]: gTest || {} };
+            const [uAll, evR, evT, duR, duT, toR, toT] = await Promise.all([val('users'), val('events'), val(STATS_TEST_ROOT + '/events'), val('duty'), val(STATS_TEST_ROOT + '/duty'), val('tools'), val(STATS_TEST_ROOT + '/tools')]);
+            crewBy = { [STATS_ROOT]: { members: membersOf(uAll), events: evR || {}, duty: duR || {} },
+                       [STATS_TEST_ROOT]: { members: TEAMS.flatMap(t => (TEST_USERS[t] || []).map(n => ({ name: n, team: t }))), events: evT || {}, duty: duT || {} } };
+            toolsBy = { [STATS_ROOT]: toR || {}, [STATS_TEST_ROOT]: toT || {} };
             data = { [STATS_ROOT]: real, [STATS_TEST_ROOT]: test };
             ledger = { [STATS_ROOT]: flattenLedger(lReal, cfg || {}), [STATS_TEST_ROOT]: flattenLedger(lTest, cfg || {}) };
             itemsBy = { [STATS_ROOT]: iReal || {}, [STATS_TEST_ROOT]: iTest || {} };

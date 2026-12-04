@@ -14,9 +14,9 @@
     <script src="pwa.js?v=20261124" defer></script>
     <title>성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261124">
-    <link rel="stylesheet" href="style.css?v=20261204c">
+    <link rel="stylesheet" href="style.css?v=20261204d">
     <script type="module" src="app.js?v=20261130b"></script>
-    <script type="module" src="notice.js?v=20261204"></script>
+    <script type="module" src="notice.js?v=20261204b"></script>
     <script type="module" src="links.js?v=20261204c"></script>
 </head>
 <body>
@@ -68,10 +68,12 @@
 
     <nav class="tabs" id="tabs" aria-label="보드 화면">
         <div class="tabs-row tabs-work" aria-label="작업 바로가기">
+            <a class="tab-go" id="ganttGoBtn" href="gantt.html">작업일정</a>
+            <a class="tab-go" id="peopleBtn" href="people.html">인력</a>
+            <a class="tab-go" id="toolsBtn" href="tools.html">공구</a>
             <a class="tab-go" id="removeListBtn" href="remove_list.html">자재소모</a>
             <a class="tab-go" id="matReqBtn" href="material_request.html">자재청구<span class="tab-badge" id="matReqBadge" hidden>0</span></a>
             <a class="tab-go" id="analyticsBtn" href="analytics.html">자재분석</a>
-            <a class="tab-go" id="ganttGoBtn" href="gantt.html">작업일정</a>
         </div>
         <div class="tabs-row" role="tablist">
             <button class="tab is-on" data-tab="notice" role="tab" aria-selected="true">
@@ -104,6 +106,7 @@
                 <div class="cal-layers">
                     <label><input type="checkbox" id="layerNotice" checked> 공지 일정</label>
                     <label><input type="checkbox" id="layerEvent" checked> 일정</label>
+                    <label><input type="checkbox" id="layerWork" checked> 근무</label>
                 </div>
             </div>
             <div class="cal-grid" id="calGrid"></div>
@@ -207,8 +210,15 @@
     <dialog id="eventDlg" class="dlg">
         <form class="dlg-form" id="eventForm" method="dialog">
             <h2 id="eventDlgTitle">일정 추가</h2>
-            <label class="f"><span>제목</span>
-                <input id="eTitle" maxlength="40" required placeholder="예) 정기 검사">
+            <div class="f"><span>종류 <i>휴가·교육 등은 인력 현황에 반영</i></span>
+                <div class="lk-cats" id="eTypes"><label><input type="radio" name="eType" value="일반" checked><span>일반</span></label><label><input type="radio" name="eType" value="휴가"><span>휴가</span></label><label><input type="radio" name="eType" value="반차"><span>반차</span></label><label><input type="radio" name="eType" value="교육"><span>교육</span></label><label><input type="radio" name="eType" value="출장"><span>출장</span></label><label><input type="radio" name="eType" value="당직"><span>당직</span></label><label><input type="radio" name="eType" value="부재"><span>부재</span></label></div>
+            </div>
+            <div class="f" id="ePeopleBox" hidden><span>사람 <i>여러 명 고를 수 있어요</i></span>
+                <input id="ePeopleFind" placeholder="이름 찾기" autocomplete="off" class="ev-find">
+                <div class="lk-cats ev-people" id="ePeople"></div>
+            </div>
+            <label class="f"><span>제목 <i id="eTitleHint"></i></span>
+                <input id="eTitle" maxlength="40" placeholder="예) 정기 검사">
             </label>
             <div class="f-row">
                 <label class="f"><span>시작</span><input type="date" id="eFrom" required></label>
