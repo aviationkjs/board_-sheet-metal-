@@ -212,15 +212,23 @@ export function toolDx(T, S) {
   // X16 7일 안 작업에 필요한 공구를 못 씀 (교정 만료·안 돌아옴·수량)
   const soon = T.demand.slice(0, 5).flatMap(r => r.cells.filter(c => c.short > 0).map(c => ({ ...c, d: r.d })));
   const expNeed = T.cur.expired.filter(c => [...T.need.values()].some(v => v.includes(typeOf(c.id))));
-  if (soon.length || expNeed.length) {
+  if (soon.length) {
     const types = [...new Set(soon.map(c => c.name))];
     cards.push({ id: "X16", key: "tool-start", grade: "주의", title: "공구 때문에 작업을 시작 못 할 수 있어요",
-      summary: [types.length ? `${types.slice(0, 3).join(", ")}이(가) 일주일 안에 모자라요.` : "", expNeed.length ? `교정이 지난 공구 ${expNeed.map(c => c.id).join(", ")}이(가) 작업에 필요한 종류예요.` : ""].filter(Boolean).join(" "),
-      evidence: [...soon.slice(0, 3).map(c => ev("주의", `${c.d.slice(5)} ${c.name}: 필요 ${c.want} / 쓸 수 있는 것 ${c.have}`)), ...expNeed.slice(0, 2).map(c => ev("주의", `${c.id} ${c.name} 교정 만료 ${c.calDue}`))],
-      causes: ["교정 만료 공구가 그대로 공구통에 있음", "안 돌아온 공구가 있음", "같은 날 같은 공구를 쓰는 작업이 겹침"],
-      checks: ["공구 현황 → 지금 밖에 있는 공구와 교정 일정", "작업일정에서 그 날짜 작업"],
-      actions: ["교정 만료 공구는 바로 교정 보내고 대체 공구 확보", "안 돌아온 공구 반납 요청", "겹치는 작업 하나를 하루 미루기"],
-      go: { href: "tools.html#an" }, score: 3 * (3 + Math.min(3, soon.length + expNeed.length)) });
+      summary: `${types.slice(0, 3).join(", ")}이(가) 일주일 안에 모자라요.`,
+      evidence: soon.slice(0, 4).map(c => ev("주의", `${c.d.slice(5)} ${c.name}: 필요 ${c.want} / 쓸 수 있는 것 ${c.have}`)),
+      causes: ["안 돌아온 공구가 있음", "같은 날 같은 공구를 쓰는 작업이 겹침", "교정 만료로 빠진 공구"],
+      checks: ["공구 현황 → 지금 밖에 있는 공구", "작업일정에서 그 날짜 작업"],
+      actions: ["안 돌아온 공구 반납 요청", "겹치는 작업 하나를 하루 미루기", "다른 공구통에서 옮기기"],
+      go: { href: "tools.html#an" }, score: 3 * (3 + Math.min(3, soon.length)) });
+  }
+  // X16c 교정 만료 (3등급: 대체 공구가 있으면 작업은 안 막힘)
+  if (expNeed.length) {
+    cards.push({ id: "X16c", key: "tool-cal", grade: "참고", title: "작업에 쓰는 공구의 교정이 지났어요",
+      summary: `${expNeed.map(c => `${c.id} ${c.name}`).join(", ")} — 교정 보내고 대체 공구로 작업하세요.`,
+      evidence: expNeed.slice(0, 3).map(c => ev("참고", `${c.id} 교정 만료 ${c.calDue}`)),
+      causes: ["교정 일정 관리 누락"], checks: ["공구 현황 → 교정 일정", "공구5 관리 점검(만료 뒤 불출)"],
+      actions: ["바로 교정 보내기", "대체 공구 확보"], go: { href: "tools.html#an" }, score: 2 * (1 + Math.min(3, expNeed.length)) });
   }
   // X19 수량이 모자라는 공구
   const lack = T.occ.qty.filter(q => q.level === "부족");

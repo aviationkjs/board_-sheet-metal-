@@ -13,10 +13,10 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="icon" href="assets/icon-192.png">
     <script src="pwa.js?v=20261124" defer></script>
-    <title>자재 분석 - 성능기골 스티커 보드</title>
+    <title>전체 분석 - 성능기골 스티커 보드</title>
     <link rel="stylesheet" href="tokens.css?v=20261116">
     <link rel="stylesheet" href="header.css?v=20261204b">
-<script src="work-nav.js?v=20261204b" defer></script>
+<script src="work-nav.js?v=20261205" defer></script>
     <link rel="stylesheet" href="pages.css?v=20261116">
     <style>
         .test-banner {
@@ -129,22 +129,55 @@
         .dx-ev summary { cursor: pointer; }
         .dx-ev ul { list-style: none; padding-left: 0; }
         .dx-ev li { margin: 4px 0; }
+        /* 개요 (status-hub.js) */
+        .hub-head { display: flex; flex-direction: column; gap: 4px; border-left: 6px solid var(--color-success); }
+        .hub-head.bad { border-left-color: var(--color-error); } .hub-head.warn { border-left-color: #E9AF08; }
+        .hub-head b { font-size: var(--font-size-lg); }
+        .hub-i { background: var(--color-background-surface); border: 1px solid var(--color-border-emphasized); border-left: 6px solid var(--color-border-emphasized); border-radius: var(--radius-container); padding: 12px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+        .hub-bad { border-left-color: var(--color-error); } .hub-warn { border-left-color: #E9AF08; } .hub-good { border-left-color: var(--color-success); }
+        .hub-i b { font-size: var(--font-size-base); line-height: 1.45; }
+        .hub-i.seen { opacity: .55; }
+        .hub-t { display: flex; gap: 6px; font-size: 11px; font-weight: 600; }
+        .hub-g { padding: 1px 8px; border-radius: 999px; background: var(--color-warning-muted); color: var(--color-text-warning); }
+        .hub-bad .hub-g { background: var(--color-error-muted); color: var(--color-text-error); }
+        .hub-info .hub-g { background: var(--color-neutral); color: var(--color-text-secondary); }
+        .hub-a { padding: 1px 8px; border-radius: 999px; background: var(--color-neutral); color: var(--color-text-secondary); }
+        .hub-s { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+        .hub-do { font-size: var(--font-size-sm); }
+        .hub-b, .hub-gb, .hub-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+        .btn.sm { padding: 5px 10px; font-size: 12px; min-height: 30px; }
+        .btn.ghost { background: transparent; }
+        a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
+        .hub-more summary { cursor: pointer; font-weight: 600; padding: 2px 0 8px; }
+        .hub-more .hub-i { margin: 8px 0 0; }
+        .hub-gw { overflow-x: auto; }
+        .hubg { width: 100%; min-width: 320px; display: block; }
+        .hubg .hh { font-size: 11px; fill: var(--color-text-secondary); font-weight: 600; }
+        .hubg .hl { font-size: 11.5px; font-weight: 600; fill: var(--color-text-primary); }
+        .hubg .hs { font-size: 10px; fill: var(--color-text-secondary); }
+        .hubg .hx { font-size: 14px; font-weight: 800; fill: var(--color-error); }
+        .hubg g.hn { cursor: pointer; }
+        body.tv .header, body.tv header, body.tv .work-nav, body.tv .tabbar, body.tv .filters { display: none; }
+        body.tv .container { max-width: none; }
+        body.tv .hub-i b, body.tv .hub-head b { font-size: 22px; }
+        body.tv .hub-s, body.tv .hub-do { font-size: 16px; }
     </style>
 </head>
 <body>
     <header>
         <a href="index.html" class="back-btn">← 보드</a>
-        <h1 class="page-title">자재 분석</h1>
+        <h1 class="page-title">전체 분석</h1>
         <div></div>
     </header>
     <div class="test-banner" id="testBanner">테스트 데이터 표시 중 — 실제 청구·소모 수치가 아닙니다</div>
 
     <div class="container">
         <div class="tabbar"><div class="seg" id="tabSeg">
-            <button data-tab="basic">기본</button>
+            <button data-tab="ov">개요</button>
+            <button data-tab="basic">자재 기본</button>
             <button data-tab="cross">공정 × 사람</button>
             <button data-tab="ac">기체별</button>
-            <button data-tab="ins">AI 인사이트</button>
+            <button data-tab="ins">진단 전체</button>
         </div></div>
         <div class="filters">
             <div class="seg" id="srcSeg">
@@ -173,18 +206,19 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { authReady } from "./auth-ready.js?v=20261130";
-        import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+        import { getDatabase, ref, get, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
         import { STATS_ROOT, STATS_TEST_ROOT, LEDGER_ROOT, LEDGER_TEST_ROOT, CONFIG_PATH } from "./stats-keys.js?v=20261202b";
         import { flattenLedger, namer, pickRows } from "./analytics-ledger.js?v=20261202b";
         import { basicExtra, crossTab, aircraftTab } from "./analytics-tabs.js?v=20261203";
         import { cardW, cardY, cardZ } from "./analytics-schedule.js?v=20261204";
         import { analyze } from "./work-schedule.js?v=20261204";
-        import { analyzeTools } from "./tool-analysis.js?v=20261204";
+        import { analyzeTools } from "./tool-analysis.js?v=20261204b";
         import { crewDays, membersOf, TEAMS } from "./crew-calc.js?v=20261204";
         import { TEST_USERS } from "./stats-test-gen.js?v=20261204";
         import { morph } from "./analytics-motion.js?v=20261202b";
         import { buildInsights } from "./analytics-insight.js?v=20261202b";
-        import { diagnose } from "./analytics-diagnose.js?v=20261204b";
+        import { diagnose } from "./analytics-diagnose.js?v=20261205";
+        import { buildHub, graphSvg, GRADE_NAME, level } from "./status-hub.js?v=20261205";
         import { flatten, monthsOf, unitsOf, periodMonths, byProcess, trend, cycles, catCount, MIN_REQ, byUser, catByProcess, personDetail, quality } from "./analytics-calc.js?v=20261202b";
 
         const firebaseConfig = {
@@ -207,11 +241,16 @@
         const ymLabel = ym => `${Number(ym.slice(5))}월`;
 
         // 상태 (기간은 기기에 기억)
-        const st = { src: null, n: 3, cat: '', metric: '', proc: '', person: '', tab: 'basic', sel: {} };
+        const st = { src: null, n: 3, cat: '', metric: '', proc: '', person: '', tab: 'ov', sel: {}, focus: null, allGraph: false };
+        const TV = new URLSearchParams(location.search).has('tv');      // 현장 모니터: 개요만 크게, 5분마다 새로고침
+        if (TV) { document.body.classList.add('tv'); setTimeout(() => location.reload(), 5 * 60e3); }
         let extra = { users: {}, pendingReq: [], pendingUse: [], insCfg: {} };
         let testInfo = null;
         try { const n = Number(localStorage.getItem('analytics.n')); if ([0, 1, 3, 6].includes(n)) st.n = n; } catch (e) {}
-        try { const t = localStorage.getItem('analytics.tab'); if (['basic', 'cross', 'ac', 'ins'].includes(t)) st.tab = t; } catch (e) {}
+        // 열 때는 늘 '개요'부터 (#basic 처럼 주소로 고르면 그 탭)
+        { const h = location.hash.slice(1); if (['ov', 'basic', 'cross', 'ac', 'ins'].includes(h)) st.tab = h; }
+        let seen = {};                       // 내가 [확인]을 누른 항목 → 그날은 아래로
+        try { seen = (await get(ref(db, 'users/' + (localStorage.getItem('username') || '') + '/seen'))).val() || {}; } catch (e) {}
         let data = { stats: null, stats_test: null };
         let ledger = { stats: [], stats_test: [] }, itemsBy = { stats: {}, stats_test: {} }, tasksBy = { stats: {}, stats_test: {} }, crewBy = {}, toolsBy = {};
         let sched = { key: null, S: null };   // 작업일정 분석은 자료(src)가 바뀔 때만 다시 계산
@@ -384,9 +423,10 @@
                 b.disabled = !((data[b.dataset.src] || []).length || (ledger[b.dataset.src] || []).length);
             });
             document.querySelectorAll('#tabSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
+            for (const id of ['periodSeg', 'catSel', 'metricSel']) { const el = $(id); (el.closest('label') || el).style.display = st.tab === 'ov' ? 'none' : ''; }
             document.querySelectorAll('#periodSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === st.n));
 
-            if (!rows.length && !lrows.length) {
+            if (!rows.length && !lrows.length && st.tab !== 'ov') {
                 morph($('body'), `<div class="card"><div class="empty">아직 분석할 자료가 없습니다.<br>자재청구·자재소모 기록이 쌓이면 여기에 그래프가 나옵니다.</div></div>`);
                 return;
             }
@@ -509,20 +549,93 @@
                     </ul>
                 </div>`;
 
+            else if (st.tab === 'ov') html = overviewHtml(ctx, rows, unitLabel);
             else if (st.tab === 'cross') html = crossTab(ctx);
             else if (st.tab === 'ac') html = aircraftTab(ctx) + cardY(ctx.sched, W) + cardZ(ctx.sched, W, NAME);
             else html = insightHtml(ctx, rows, unitLabel);
             morph($('body'), html);
             bind();
+            if (st.tab === 'ov') bindOverview();
         }
 
         /* ---------- AI 인사이트 (규칙 기반) ---------- */
-        function insightHtml(ctx, statsRows, unitLabel) {
+        function insightList(ctx, statsRows, unitLabel) {
             const isTest = st.src === STATS_TEST_ROOT;
             const statsTotal = statsRows.reduce((s, r) => s + (r.count || 0), 0);
-            const list = buildInsights({ ...ctx, all: ctx.allRows, unit: unitLabel, canSee, me, users: extra.users, isTest, tab: st.tab, cfg: extra.insCfg,
+            return buildInsights({ ...ctx, all: ctx.allRows, unit: unitLabel, canSee, me, users: extra.users, isTest, tab: st.tab, cfg: extra.insCfg,
                 pendingReq: isTest ? ctx.allRows.filter(r => r.k === 'req' && !r.hAt).map(r => ({ ts: r.ts, no: r.no, pn: r.pn })) : extra.pendingReq,
                 pendingUse: isTest ? [] : extra.pendingUse, statsTotal, cyc: cycles(statsRows), now: Date.now() });
+        }
+
+        /* ---------- 개요: 최우선 · 주의 + 연관관계 그래프 (나머지는 눌러야 보임) ---------- */
+        const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+        const seenKey = k => k.replace(/[.#$\[\]\/]/g, '_').slice(0, 120);
+        let HUB = null;
+        function overviewHtml(ctx, statsRows, unitLabel) {
+            const list = statsRows.length || ctx.allRows.length ? insightList(ctx, statsRows, unitLabel) : [];
+            const dx = diagnose(list, { name: NAME, rows: ctx.rows, sched: ctx.sched, crew: ctx.crew, tools: ctx.tools });
+            const t = sched.T && toolsBy[st.src] ? toolsBy[st.src].items || {} : {};
+            HUB = buildHub({ S: ctx.sched, crewRows: ctx.crew || [], T: ctx.tools, toolItems: t, dx });
+            const td = today();
+            const isSeen = i => seen[seenKey(i.key)] === td;
+            const live = HUB.issues.filter(i => i.grade <= 4);
+            const ordered = [...live.filter(i => !isSeen(i)), ...live.filter(isSeen)];
+            const top = ordered.slice(0, 3), more = ordered.slice(3), trend = HUB.issues.filter(i => i.grade === 5);
+            if (st.src === STATS_ROOT) try { localStorage.setItem('hub.badge', String(HUB.counts.top)); } catch (e) {}
+            const card = (i, n) => `<div class="hub-i hub-${level(i.grade)} ${isSeen(i) ? 'seen' : ''}" data-k="hub-${esc(i.key)}">
+                <div class="hub-t"><span class="hub-g">${i.grade <= 2 ? '최우선' : '주의'} · ${GRADE_NAME[i.grade]}</span><span class="hub-a">${esc(i.area)}</span></div>
+                <b>${i.grade <= 2 ? '! ' : ''}${esc(i.title)}</b>
+                <div class="hub-s">${esc(i.sub)}</div>
+                ${i.action ? `<div class="hub-do">할 일: ${esc(i.action)}</div>` : ''}
+                <div class="hub-b"><button class="btn sm" data-go="${n}">${i.tasks.length ? '작업일정에서 보기' : '자세히 보기'}</button>
+                ${i.tasks.length ? `<button class="btn sm" data-focus="${esc(i.key)}">그래프에서 보기</button>` : ''}
+                <button class="btn sm ghost" data-seen="${n}">${isSeen(i) ? '확인함' : '확인'}</button></div></div>`;
+            const idx = new Map(HUB.issues.map((x, n) => [x, n]));
+            const nTop = live.filter(i => i.grade <= 2).length, nWarn = live.length - nTop;
+            const summary = !live.length ? '작업일정을 막는 문제가 없어요.'
+                : `최우선 ${nTop}개 · 주의 ${nWarn}개${top[0] ? ` — 먼저 볼 것: ${top[0].title}` : ''}`;
+            const svg = graphSvg(HUB, { W: Math.max(320, ctx.W), focus: st.focus, all: st.allGraph });
+            return `<div class="card hub-head ${nTop ? 'bad' : nWarn ? 'warn' : 'good'}" data-k="hub-head"><b>${esc(summary)}</b>
+                    <span class="muted">${st.src === STATS_TEST_ROOT ? '테스트 자료 · ' : ''}작업일정 기준 · 앞으로 2주</span></div>
+                ${top.map(i => card(i, idx.get(i))).join('') || '<div class="card hub-i hub-good"><b>괜찮음 — 지금 바로 챙길 것이 없어요.</b></div>'}
+                ${more.length ? `<details class="card hub-more"><summary>주의 ${more.length}개 더 보기</summary>${more.map(i => card(i, idx.get(i))).join('')}</details>` : ''}
+                ${svg ? `<div class="card" id="cardGraph"><h2>연관관계 — 무엇이 어떤 작업을 막나</h2>
+                    <div class="sub">빨강 실선 = 최우선, 노랑 점선 = 주의 · 상자를 누르면 이어진 것만 밝게, 한 번 더 누르면 그 화면으로</div>
+                    <div class="hub-gw">${svg}</div>
+                    <div class="hub-gb"><button class="btn sm" id="graphAll">${st.allGraph ? '최우선 3개만' : '전체 보기'}</button>${st.focus ? '<button class="btn sm ghost" id="graphReset">강조 풀기</button>' : ''}</div></div>` : ''}
+                ${trend.length ? `<details class="card hub-more"><summary>경향·개선 ${trend.length}개 (급하지 않음)</summary>${trend.map(i => card(i, idx.get(i))).join('')}</details>` : ''}
+                <div class="card"><h2>자세히 보기</h2><div class="hub-links">
+                    <button class="btn sm" data-tabgo="basic">자재 기본</button><button class="btn sm" data-tabgo="cross">공정 × 사람</button>
+                    <button class="btn sm" data-tabgo="ac">기체별 · 일정</button><button class="btn sm" data-tabgo="ins">진단 전체</button>
+                    <a class="btn sm" href="people.html">인력 현황</a><a class="btn sm" href="tools.html#an">공구 분석</a><a class="btn sm" href="gantt.html">작업일정</a></div></div>`;
+        }
+        function bindOverview() {
+            if (!HUB) return;
+            document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+                const i = HUB.issues[Number(b.dataset.go)];
+                if (i.tasks.length) { try { localStorage.setItem('gantt.view', '6w'); } catch (e) {} location.href = 'gantt.html'; }
+                else if (i.go) location.href = i.go; else if (i.goDx) goTo(i.goDx); else goTo({ tab: 'ins' });
+            });
+            document.querySelectorAll('[data-seen]').forEach(b => b.onclick = async () => {
+                const i = HUB.issues[Number(b.dataset.seen)], k = seenKey(i.key);
+                seen[k] = seen[k] === today() ? null : today();
+                render();
+                try { await update(ref(db, 'users/' + me + '/seen'), { [k]: seen[k] }); } catch (e) { console.warn(e); }
+            });
+            document.querySelectorAll('[data-focus]').forEach(b => b.onclick = () => { st.focus = b.dataset.focus; render(); setTimeout(() => $('cardGraph')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
+            document.querySelectorAll('[data-tabgo]').forEach(b => b.onclick = () => goTo({ tab: b.dataset.tabgo }));
+            const ga = $('graphAll'); if (ga) ga.onclick = () => { st.allGraph = !st.allGraph; st.focus = null; render(); };
+            const gr = $('graphReset'); if (gr) gr.onclick = () => { st.focus = null; render(); };
+            document.querySelectorAll('g.hn').forEach(g => g.onclick = () => {
+                const k = g.dataset.node, kind = g.dataset.kind;
+                if (st.focus !== k) { st.focus = k; render(); return; }
+                if (kind === 'task') { try { localStorage.setItem('gantt.view', '6w'); } catch (e) {} location.href = 'gantt.html'; }
+                else location.href = { m: 'material_request.html', p: 'people.html', t: 'tools.html#an', s: 'gantt.html' }[kind] || 'gantt.html';
+            });
+        }
+
+        function insightHtml(ctx, statsRows, unitLabel) {
+            const list = insightList(ctx, statsRows, unitLabel);
             if (!list.length) return `<div class="card"><div class="empty">진단할 자료가 없습니다.</div></div>`;
             let html = '';
             // ① 진단: 신호를 엮어 무슨 일인지 · 왜일 수 있는지 · 확인할 것 · 할 일
@@ -607,7 +720,7 @@
         document.querySelectorAll('#tabSeg button').forEach(b => b.onclick = () => {
             if (st.tab === b.dataset.tab) return;
             st.tab = b.dataset.tab;
-            try { localStorage.setItem('analytics.tab', st.tab); } catch (e) {}
+            history.replaceState(null, '', st.tab === 'ov' ? location.pathname + location.search : '#' + st.tab);
             const body = $('body');
             body.innerHTML = '';                       // 탭이 바뀌면 새로 그리고 옆에서 미끄러져 들어옴
             body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');

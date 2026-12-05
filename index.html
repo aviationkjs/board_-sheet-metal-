@@ -73,7 +73,7 @@
             <a class="tab-go" id="toolsBtn" href="tools.html">공구</a>
             <a class="tab-go" id="removeListBtn" href="remove_list.html">자재소모</a>
             <a class="tab-go" id="matReqBtn" href="material_request.html">자재청구<span class="tab-badge" id="matReqBadge" hidden>0</span></a>
-            <a class="tab-go" id="analyticsBtn" href="analytics.html">자재분석</a>
+            <a class="tab-go" id="analyticsBtn" href="analytics.html">전체분석<span class="tab-badge" id="hubBadge" hidden>0</span></a>
         </div>
         <div class="tabs-row" role="tablist">
             <button class="tab is-on" data-tab="notice" role="tab" aria-selected="true">
@@ -242,5 +242,9 @@
             </div>
         </form>
     </dialog>
+    <script>
+        // 전체분석 버튼 배지: 이 기기에서 마지막으로 본 실데이터 '최우선' 개수
+        try { const n = Number(localStorage.getItem('hub.badge') || 0), b = document.getElementById('hubBadge'); if (b && n > 0) { b.textContent = n; b.hidden = false; } } catch (e) {}
+    </script>
 </body>
 </html>
