@@ -3,7 +3,7 @@
 // 원인 후보·할 일 문장은 현장 지식으로 계속 다듬을 초안입니다.
 import { normPn } from "./stats-keys.js?v=20261202b";
 import { scheduleDx } from "./work-schedule.js?v=20261204";
-import { toolDx } from "./tool-analysis.js?v=20261204";
+import { toolDx } from "./tool-analysis.js?v=20261204b";
 import { crewDx } from "./crew-calc.js?v=20261204";
 
 const pct = v => Math.round(v * 100);

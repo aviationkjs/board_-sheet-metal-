@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="tokens.css?v=20261116">
 <link rel="stylesheet" href="header.css?v=20261204b">
 <link rel="stylesheet" href="work-pages.css?v=20261204">
-<script src="work-nav.js?v=20261204b" defer></script>
+<script src="work-nav.js?v=20261205" defer></script>
 </head>
 <body>
   <header>
@@ -45,7 +45,7 @@ import { getDatabase, ref, get, update, set } from "https://www.gstatic.com/fire
 import { authReady } from "./auth-ready.js?v=20261130";
 import { STATS_TEST_ROOT } from "./stats-keys.js?v=20261202b";
 import { namer } from "./analytics-ledger.js?v=20261202b";
-import { analyzeTools, toolDx, typeOf, fmtTs, hoursStr, WORK_START } from "./tool-analysis.js?v=20261204";
+import { analyzeTools, toolDx, typeOf, fmtTs, hoursStr, WORK_START } from "./tool-analysis.js?v=20261204b";
 import { toolKeyTime } from "./test-gen-crew.js?v=20261204b";
 
 const app = initializeApp({
@@ -148,7 +148,7 @@ function analysisHtml() {
   // 공구1
   const q1 = o.qty.map(q => `<div class="qrow"><div class="ql"><b>${esc(q.name)}</b><span>${q.n}개 · 최대 동시 ${q.max}</span></div>
       <div class="qb"><i style="width:${Math.min(100, q.util * 100 * 2)}%"></i><em style="width:${Math.min(100, q.satShare * 100 * 2)}%"></em></div>
-      <div class="qv">${pct(q.util)}<small>다 나감 ${pct(q.satShare)}</small></div><span class="chip ${q.level === "부족" ? "bad" : q.level === "남음" ? "" : "good"}">${q.level}</span></div>`).join("");
+      <div class="qv">${pct(q.util)}<small>다 나감 ${pct(q.satShare)}</small></div><span class="chip ${q.level === "부족" ? "warn" : q.level === "남음" ? "" : "good"}">${q.level === "부족" ? "확인 · 부족" : q.level === "남음" ? "남음" : "괜찮음"}</span></div>`).join("");
   // 공구2
   const mx = Math.max(0.01, ...o.heat.flat());
   const q2 = `<div class="heat"><span></span>${Array.from({ length: 9 }, (_, h) => `<span class="hh">${WORK_START + h}</span>`).join("")}

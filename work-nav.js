@@ -8,7 +8,7 @@
     ["tools.html", "공구"],
     ["remove_list.html", "자재소모"],
     ["material_request.html", "자재청구"],
-    ["analytics.html", "자재분석"],
+    ["analytics.html", "전체분석"],
   ];
   const here = location.pathname.split("/").pop() || "index.html";
   const nav = document.createElement("nav");
