@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="session-guard.js?v=20261130"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0A1020">
+<link rel="icon" href="assets/icon-192.png">
+<script src="pwa.js?v=20261124" defer></script>
+<title>일정 AI 시연</title>
+<style>
+:root{
+  --bg:#0a1020; --card:#121b2d; --card2:#18233a; --line:#27344f; --ink:#eef3ff; --muted:#9aa9c7;
+  --man:#3987e5; --tool:#199e70; --mat:#c98500; --sch:#d55181;
+  --good:#0ca30c; --warn:#fab219; --bad:#e5484d; --glow:#5aa7ff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 700px at 50% -10%,#16264a 0%,var(--bg) 60%) fixed;color:var(--ink);
+  font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+  overflow:hidden;font-variant-numeric:tabular-nums;word-break:keep-all}
+button{font:inherit;color:inherit;cursor:pointer}
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55}
+.app{position:relative;display:flex;flex-direction:column;height:100vh;height:100dvh}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.top a{color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.top strong{font-size:15px;flex:1}
+.fake{font-size:12px;color:#ffd77a;border:1px solid #6d5416;background:#2b2209;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.stage{position:relative;flex:1;min-height:0}
+.scene{position:absolute;inset:0;overflow-y:auto;padding:6px 16px 16px;display:none}
+.scene.on{display:flex;flex-direction:column;animation:fade .5s both}
+.wrap{width:100%;max-width:940px;margin:auto}
+.kicker{color:var(--glow);font-size:13px;font-weight:700;letter-spacing:.08em;text-align:center}
+h2{font-size:clamp(22px,4.6vw,36px);text-align:center;margin:4px 0 6px;line-height:1.28}
+.sub{color:var(--muted);text-align:center;font-size:clamp(13px,2.4vw,16px);margin-bottom:16px;line-height:1.55}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:12px}
+.up{animation:up .6s both;animation-delay:var(--d,0s)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes up{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.jet{width:100%;height:auto;fill:currentColor;display:block}
+
+/* 1. 목표 */
+.hero{position:relative;height:96px;overflow:hidden;margin-bottom:6px}
+.hero svg{position:absolute;width:92px;top:20px;left:-100px;color:#bcd6ff;filter:drop-shadow(0 0 12px #4d8dff);animation:fly 5s cubic-bezier(.4,.1,.4,1) infinite}
+.hero i{position:absolute;top:64px;left:0;right:0;height:2px;background:repeating-linear-gradient(90deg,#47608f 0 22px,transparent 22px 40px);animation:road .7s linear infinite}
+@keyframes fly{0%{left:-100px}45%,60%{left:calc(50% - 46px)}100%{left:110%}}
+@keyframes road{to{background-position:-40px 0}}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.month{text-align:center;padding:8px 4px}
+.month svg{width:70%;max-width:56px;margin:4px auto;color:#33456b;transition:color .4s,transform .4s,filter .4s}
+.month.done svg{color:#7fc0ff;transform:translateY(-3px);filter:drop-shadow(0 0 8px #3987e5)}
+.month b{font-size:13px;color:var(--muted)}
+.count{text-align:center;margin-top:12px;font-size:15px;color:var(--muted)}
+.count b{font-size:44px;color:var(--ink)}
+
+/* 2. 수집 */
+.flow{position:relative;display:grid;grid-template-columns:1fr minmax(76px,150px) 1fr;grid-template-rows:auto auto;gap:22px 18px;align-items:center}
+.flow>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.src{position:relative;z-index:1;border-top:3px solid var(--c);min-height:128px}
+.src h3{font-size:15px;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.src h3 span{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);animation:blink 1.2s infinite}
+.src small{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+.feed{list-style:none;font-size:12px;height:58px;overflow:hidden;line-height:19px}
+.feed li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:up .35s both}
+.hub{grid-column:2;grid-row:1/3;position:relative;z-index:1;aspect-ratio:1;border-radius:50%;display:grid;place-content:center;text-align:center;background:var(--card);border:1px solid var(--line);box-shadow:0 0 40px #2a5fbf66}
+.hub::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px dashed #5aa7ff88;animation:spin 14s linear infinite}
+.hub b{font-size:clamp(20px,4vw,30px)} .hub small{font-size:11px;color:var(--muted)}
+.box{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:8px}
+.box i{height:12px;border-radius:3px;background:var(--tool);transition:background .3s}
+.box i.out{background:#2a3550;box-shadow:inset 0 0 0 1px var(--tool)}
+
+/* 3. 연결 */
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.key{border-top:3px solid var(--c);text-align:center;animation:snap 1.1s cubic-bezier(.2,1.3,.4,1) both;animation-delay:var(--d)}
+.key b{display:block;margin-bottom:8px}
+.key code{display:inline-block;font:700 12px ui-monospace,Consolas,monospace;background:#0a1020;border:1px solid var(--glow);color:#bfe0ff;border-radius:6px;padding:3px 7px;margin:2px}
+.key p{font-size:12px;color:var(--muted);margin-top:6px}
+@keyframes snap{from{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}to{opacity:1;transform:none}}
+.joined{margin-top:16px;text-align:center;border-color:var(--glow);box-shadow:0 0 28px #3987e544;line-height:1.9}
+.joined b{color:#bfe0ff}
+
+/* 4. 예측 */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card h3{font-size:15px;margin-bottom:8px}
+.tree{width:100%;height:auto;max-height:150px}
+.tree path{stroke:#47608f;stroke-width:2;fill:none;stroke-dasharray:140;stroke-dashoffset:140;animation:draw .8s forwards;animation-delay:var(--d)}
+.tree circle{fill:var(--card);stroke:var(--glow);stroke-width:2;animation:up .4s both;animation-delay:var(--d);transform-box:fill-box;transform-origin:center}
+.tree path.hot{stroke:#7fc0ff;stroke-width:4}
+@keyframes draw{to{stroke-dashoffset:0}}
+.range{margin-top:10px}
+.range .lab{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+.track{height:14px;background:#0a1020;border-radius:7px;position:relative;overflow:hidden}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.why{margin-top:10px;font-size:13px;color:var(--muted)}
+.why b{color:var(--ink)}
+
+/* 5. 최적화 */
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:4px 12px;border:1px solid}
+.tag.bad{color:#ffb4b6;border-color:var(--bad);background:#3a1417}
+.tag.good{color:#a9f0a9;border-color:var(--good);background:#0d2c12}
+.gantt{position:relative;margin-top:8px}
+.grow{display:grid;grid-template-columns:42px 1fr;align-items:center;height:34px;border-bottom:1px solid #1e2942}
+.grow>b{font-size:12px;color:var(--muted)}
+.lane{position:relative;height:100%}
+.bar{position:absolute;top:6px;height:22px;border-radius:4px;background:var(--c);font-size:11px;font-weight:700;color:#08101f;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;
+  transition:left 1.4s cubic-bezier(.6,0,.2,1),width 1.4s cubic-bezier(.6,0,.2,1),box-shadow .4s}
+.bar.clash{box-shadow:0 0 0 2px var(--bad),0 0 14px var(--bad);animation:blink .8s infinite}
+.load{margin-top:12px}
+.cols{position:relative;display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:84px;align-items:end}
+.cols i{display:block;border-radius:4px 4px 0 0;background:var(--man);transition:height 1.2s,background .6s;position:relative}
+.cols i.over{background:var(--bad)}
+.cols i.over::after{content:"▲";position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:10px;font-style:normal;color:#ffb4b6}
+.cap{position:absolute;left:0;right:0;bottom:60px;border-top:2px dashed #dbe6ff99}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.btn{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;min-height:40px}
+.btn:hover{border-color:var(--glow)}
+.btn.primary{background:#1c5cbf;border-color:#3987e5;font-weight:700}
+.btn:disabled{opacity:.45;cursor:default}
+.center{text-align:center;margin-top:10px}
+
+/* 6. 시뮬레이션 */
+.runs{text-align:center;font-size:15px;color:var(--muted);margin-bottom:10px}
+.runs b{font-size:36px;color:var(--ink)}
+.gauges{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.gauge{text-align:center}
+.gauge svg{width:100%;max-width:170px;margin:0 auto;display:block}
+.gauge circle{fill:none;stroke-width:11}
+.gauge .arc{stroke:var(--c);stroke-linecap:round;stroke-dasharray:327;stroke-dashoffset:327;transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .12s linear,stroke .3s}
+.gauge text{fill:var(--ink);font-size:28px;font-weight:800;text-anchor:middle}
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:2px;margin-top:8px}
+.dots i{aspect-ratio:1;border-radius:50%;background:#26324d}
+.dots i.ok{background:var(--good)} .dots i.no{background:transparent;box-shadow:inset 0 0 0 1.5px var(--bad)}
+
+/* 7. 보드 */
+.board{padding:0;overflow:hidden}
+.board header{display:flex;justify-content:space-between;gap:8px;padding:12px 14px;background:#0e1628;border-bottom:1px solid var(--line);font-weight:700}
+.row{display:grid;grid-template-columns:44px 82px 1fr 74px;gap:8px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;transition:background .6s}
+.row.flash{background:#143a24}
+.row .pct{text-align:right;font-weight:800;font-size:16px}
+.row small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.toast{min-height:22px;text-align:center;margin-top:8px;color:#a9f0a9;font-size:14px}
+
+/* 8. 마무리 */
+.cycle{position:relative;width:min(340px,82vw);aspect-ratio:1;margin:0 auto 14px}
+.cycle .ring{position:absolute;inset:12%;border:2px dashed #47608f;border-radius:50%;animation:spin 30s linear infinite}
+.cycle .orbit{position:absolute;inset:12%;animation:spin 6s linear infinite}
+.cycle .orbit svg{position:absolute;width:44px;left:calc(50% - 22px);top:-22px;transform:rotate(90deg);color:#bcd6ff;filter:drop-shadow(0 0 8px #4d8dff)}
+.node{position:absolute;width:94px;margin:-26px 0 0 -47px;text-align:center;font-size:13px;font-weight:700;padding:8px 4px}
+.node small{display:block;color:var(--muted);font-weight:400;font-size:11px}
+
+/* 아래 조작줄 */
+.bottom{padding:8px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#0a1020e6}
+.segs{display:flex;gap:5px;max-width:940px;margin:0 auto 8px}
+.segs button{flex:1;height:16px;border:0;background:transparent;display:flex;align-items:center}
+.segs span{display:block;width:100%;height:5px;border-radius:3px;background:#26324d;overflow:hidden}
+.segs i{display:block;height:100%;width:0;background:var(--glow)}
+.segs button.past i{width:100%}
+.ctrl{display:flex;align-items:center;gap:8px;max-width:940px;margin:0 auto}
+.ctrl p{flex:1;text-align:center;font-size:13px;color:var(--muted)}
+
+@media (max-width:640px){
+  .months{grid-template-columns:repeat(4,1fr)}
+  .flow{grid-template-columns:1fr 1fr;gap:10px}
+  .hub{grid-column:1/3;grid-row:2;width:104px;justify-self:center;margin:14px 0}
+  .keys,.two{grid-template-columns:1fr 1fr}
+  .two{grid-template-columns:1fr}
+  .gauges{gap:6px}.gauge{padding:8px 4px}
+  .top strong{font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  #sky{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="jet" viewBox="0 0 100 60">
+    <path d="M98 30 78 25 62 24 44 4H35L43 23 24 24 13 12H7L11 27 2 30 11 33 7 48H13L24 36 43 37 35 56H44L62 36 78 35Z"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <div class="top">
+    <a href="index.html">← 보드판</a>
+    <strong>일정 AI 시연</strong>
+    <span class="fake">예시 화면 · 가상 데이터</span>
+  </div>
+
+  <main class="stage">
+
+    <section class="scene" data-title="목표">
+      <div class="wrap">
+        <div class="hero"><i></i><svg class="jet" viewBox="0 0 100 60"><use href="#jet"/></svg></div>
+        <div class="kicker">목표</div>
+        <h2>1년에 12대를<br>제때 내보내려면?</h2>
+        <p class="sub">사람, 공구, 자재, 일정 가운데 하나만 어긋나도 출고가 밀립니다.</p>
+        <div class="months" id="months"></div>
+        <div class="count"><b id="shipped">0</b> / 12대 출고</div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="수집">
+      <div class="wrap">
+        <div class="kicker">1단계 · 모으기</div>
+        <h2>현장 기록이 저절로 모입니다</h2>
+        <p class="sub">평소처럼 일하면 네 가지 데이터가 한곳으로 흘러갑니다.</p>
+        <div class="flow" id="flow">
+          <svg id="wires" aria-hidden="true"></svg>
+          <div class="card src up" style="--c:var(--man);grid-column:1;grid-row:1"><h3><span></span>인력 일정</h3><small>휴대폰으로 직접 입력</small><ul class="feed" data-f="man"></ul></div>
+          <div class="card src up" style="--c:var(--tool);--d:.12s;grid-column:3;grid-row:1"><h3><span></span>자동 공구함</h3><small>꺼내고 넣으면 자동 기록</small><ul class="feed" data-f="tool"></ul><div class="box" id="toolbox"></div></div>
+          <div class="hub up" style="--d:.5s"><b id="rows">0</b><small>모인 기록</small></div>
+          <div class="card src up" style="--c:var(--mat);--d:.24s;grid-column:1"><h3><span></span>자재 청구·소모</h3><small>청구하고, 쓰면 누르기</small><ul class="feed" data-f="mat"></ul></div>
+          <div class="card src up" style="--c:var(--sch);--d:.36s;grid-column:3"><h3><span></span>작업일정</h3><small>기체별 공정과 진행</small><ul class="feed" data-f="sch"></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="연결">
+      <div class="wrap">
+        <div class="kicker">2단계 · 잇기</div>
+        <h2>열쇠는 "기번 + 작업번호"</h2>
+        <p class="sub">같은 번호표를 달면 흩어진 기록이 한 작업의 이야기가 됩니다.</p>
+        <div class="keys">
+          <div class="card key" style="--c:var(--man);--d:.1s;--x:-60px;--y:-40px;--r:-9deg"><b>인력</b><code>A10</code><code>T-27</code><p>판금 2명, 3일</p></div>
+          <div class="card key" style="--c:var(--tool);--d:.3s;--x:-20px;--y:60px;--r:7deg"><b>공구</b><code>A10</code><code>T-27</code><p>리벳건 2대</p></div>
+          <div class="card key" style="--c:var(--mat);--d:.5s;--x:20px;--y:-60px;--r:-6deg"><b>자재</b><code>A10</code><code>T-27</code><p>외피 패널 청구 중</p></div>
+          <div class="card key" style="--c:var(--sch);--d:.7s;--x:60px;--y:40px;--r:9deg"><b>일정</b><code>A10</code><code>T-27</code><p>4/2 착수 예정</p></div>
+        </div>
+        <div class="card joined up" style="--d:1.5s">
+          <b>A10 · T-27 판금 수리</b><br>판금 2명 · 리벳건 2대 · 외피 패널 도착 전 → <b>아직 시작할 수 없음</b>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="예측">
+      <div class="wrap">
+        <div class="kicker">3단계 · 내다보기 (머신러닝)</div>
+        <h2>"며칠 걸릴까? 언제 올까?"</h2>
+        <p class="sub">지난 기록에서 배워, 하나의 날짜가 아닌 <b>범위</b>로 알려줍니다.</p>
+        <div class="two">
+          <div class="card up">
+            <h3>작업에 걸리는 날</h3>
+            <svg class="tree" viewBox="0 0 300 150" aria-label="판단 갈래 그림">
+              <path class="hot" style="--d:.2s" d="M150 18 80 70"/><path style="--d:.2s" d="M150 18 220 70"/>
+              <path style="--d:.8s" d="M80 70 40 128"/><path class="hot" style="--d:.8s" d="M80 70 118 128"/>
+              <path style="--d:.8s" d="M220 70 184 128"/><path style="--d:.8s" d="M220 70 262 128"/>
+              <circle style="--d:0s" cx="150" cy="18" r="11"/><circle style="--d:.7s" cx="80" cy="70" r="11"/><circle style="--d:.7s" cx="220" cy="70" r="11"/>
+              <circle style="--d:1.4s" cx="40" cy="128" r="11"/><circle style="--d:1.4s" cx="118" cy="128" r="11"/><circle style="--d:1.4s" cx="184" cy="128" r="11"/><circle style="--d:1.4s" cx="262" cy="128" r="11"/>
+            </svg>
+            <div class="range"><div class="lab"><span>보통</span><span>10일</span></div><div class="track"><i data-w="62" style="background:#5598e7"></i></div></div>
+            <div class="range"><div class="lab"><span>늦으면 (10번 중 8번은 이 안)</span><span>14일</span></div><div class="track"><i data-w="87" style="background:#86b6ef"></i></div></div>
+            <p class="why">길어지는 이유 1순위: <b>검사 후 추가된 작업</b></p>
+          </div>
+          <div class="card up" style="--d:.2s">
+            <h3>청구한 자재가 오는 날</h3>
+            <div class="range"><div class="lab"><span>외피 패널</span><span>18일 뒤</span></div><div class="track"><i data-w="90" style="background:var(--mat)"></i></div></div>
+            <div class="range"><div class="lab"><span>리벳 세트</span><span>4일 뒤</span></div><div class="track"><i data-w="20" style="background:var(--mat)"></i></div></div>
+            <div class="range"><div class="lab"><span>실런트</span><span>7일 뒤</span></div><div class="track"><i data-w="35" style="background:var(--mat)"></i></div></div>
+            <p class="why">외피 패널 때문에 <b>A10의 T-27</b>은 기다려야 합니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="일정 짜기">
+      <div class="wrap">
+        <div class="kicker">4단계 · 짜 맞추기 (최적화)</div>
+        <h2>겹친 일정이 스르륵 풀립니다</h2>
+        <p class="sub">사람·공구·자재·작업 자리를 모두 지키는 순서를 찾습니다.</p>
+        <div class="card">
+          <span class="tag bad" id="state">겹침 3곳</span>
+          <div class="gantt" id="gantt"></div>
+          <div class="load">
+            <div class="note">주별 판금 인력 (점선 = 가용 인원)</div>
+            <div class="cols" id="cols"><span class="cap"></span></div>
+          </div>
+        </div>
+        <div class="center"><button class="btn" id="replay">↻ 다시 풀어 보기</button></div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="미리 돌리기">
+      <div class="wrap">
+        <div class="kicker">5단계 · 미리 돌려 보기</div>
+        <h2>1,000번 돌려 보면<br>제때 나갈 확률이 보입니다</h2>
+        <p class="sub">늦는 작업, 늦게 오는 자재를 바꿔 가며 반복합니다.</p>
+        <div class="runs"><b id="runs">0</b> 번째</div>
+        <div class="gauges" id="gauges"></div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="보드판">
+      <div class="wrap">
+        <div class="kicker">6단계 · 보여주고 결정하기</div>
+        <h2>눌러 보세요.<br>대책을 넣으면 확률이 바뀝니다</h2>
+        <p class="sub">결정은 사람이 합니다. 화면은 어디가 위험한지 알려줍니다.</p>
+        <div class="card board">
+          <header><span>올해 출고 7 / 12</span><span id="risk"></span></header>
+          <div id="board"></div>
+        </div>
+        <div class="actions">
+          <button class="btn" data-act="a09">A09에 판금 2명 지원</button>
+          <button class="btn" data-act="a10">A10 대체 자재 확보</button>
+          <button class="btn primary" id="approve">새 일정 승인</button>
+        </div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+    </section>
+
+    <section class="scene" data-title="마무리">
+      <div class="wrap">
+        <div class="cycle" id="cycle"><div class="ring"></div><div class="orbit"><svg class="jet" viewBox="0 0 100 60"><use href="#jet"/></svg></div></div>
+        <h2>쓸수록 더 똑똑해지는 일정</h2>
+        <p class="sub">이 화면은 이해를 돕기 위한 <b>예시</b>입니다. 숫자는 모두 지어낸 것이고, 실제 계산이나 장치 연결은 하지 않습니다.</p>
+        <div class="actions">
+          <button class="btn primary" id="again">처음부터 다시</button>
+          <a class="btn" href="index.html" style="color:inherit;text-decoration:none;line-height:20px">보드판으로</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="bottom">
+    <div class="segs" id="segs"></div>
+    <div class="ctrl">
+      <button class="btn" id="prev" aria-label="이전 장면">‹ 이전</button>
+      <button class="btn" id="play"></button>
+      <p id="where"></p>
+      <button class="btn primary" id="next" aria-label="다음 장면">다음 ›</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const scenes = [...document.querySelectorAll(".scene")];
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DUR = [8, 11, 8, 10, 9, 9, 14, 12];   // 장면별 머무는 초
+let cur = 0, auto = !still, elapsed = 0, timers = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+const every = (fn, ms) => timers.push(setInterval(fn, ms));
+const clear = () => { timers.forEach(t => { clearTimeout(t); clearInterval(t); }); timers = []; };
+
+/* 1. 목표 */
+$("months").innerHTML = Array.from({length: 12}, (_, i) =>
+  `<div class="card month up" style="--d:${i * .05}s"><svg class="jet" viewBox="0 0 100 60"><use href="#jet"/></svg><b>${i + 1}월</b></div>`).join("");
+function goal() {
+  const m = [...document.querySelectorAll(".month")];
+  m.forEach(x => x.classList.remove("done")); $("shipped").textContent = 0;
+  m.forEach((x, i) => later(() => { x.classList.add("done"); $("shipped").textContent = i + 1; }, 900 + i * 380));
+}
+
+/* 2. 수집 */
+const FEED = {
+  man:  ["작업자 7 · 휴가 입력", "작업자 12 · A09 판금 4h", "작업자 3 · 교육 입력", "작업자 21 · 계획대로 ✓", "작업자 5 · A10 검사 6h"],
+  tool: ["리벳건 #3 반출", "토크렌치 #1 반납", "드릴 #8 반출", "리벳건 #3 반납", "카운터싱크 #2 반출"],
+  mat:  ["외피 패널 청구 1EA", "리벳 세트 소모 40EA", "실런트 입고 6EA", "클리코 청구 100EA", "브래킷 소모 2EA"],
+  sch:  ["A08 점검·시험 착수", "A09 분해 완료", "A10 결함 1건 추가", "A11 입고", "A08 출고 준비"]
+};
+$("toolbox").innerHTML = "<i></i>".repeat(16);
+function wires() {
+  const flow = $("flow"), svg = $("wires"), base = flow.getBoundingClientRect(), hub = flow.querySelector(".hub");
+  if (!base.width) return;
+  const mid = el => [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2];
+  const [hx, hy] = mid(hub);
+  svg.innerHTML = [...flow.querySelectorAll(".src")].map(s => {
+    const [x, y] = mid(s), c = s.style.getPropertyValue("--c");
+    const d = `M${x} ${y} Q${hx} ${y} ${hx} ${hy}`;
+    const dots = still ? "" : [0, .6, 1.2].map(t =>
+      `<circle r="5" style="fill:${c}"><animateMotion dur="1.8s" begin="-${t}s" repeatCount="indefinite" path="${d}"/></circle>`).join("");
+    return `<path d="${d}" fill="none" style="stroke:${c}" stroke-width="2" opacity=".45"/>${dots}`;
+  }).join("");
+}
+function collect() {
+  let n = 0, total = 0;
+  const add = () => {
+    document.querySelectorAll(".feed").forEach(ul => {
+      const list = FEED[ul.dataset.f];
+      ul.insertAdjacentHTML("afterbegin", `<li>${list[n % list.length]}</li>`);
+      while (ul.children.length > 3) ul.lastChild.remove();
+    });
+    const cells = $("toolbox").children;
+    cells[(n * 7) % 16].classList.toggle("out"); cells[(n * 5 + 3) % 16].classList.toggle("out");
+    n++;
+  };
+  document.querySelectorAll(".feed").forEach(u => u.innerHTML = "");
+  add();
+  every(add, 1100);
+  every(() => { total += 3 + total % 4; $("rows").textContent = total.toLocaleString(); }, 220);
+  later(wires, 900);   // 카드가 자리 잡은 뒤에 선을 긋습니다
+}
+
+/* 4. 예측 */
+function forecast() {
+  const bars = document.querySelectorAll(".track i");
+  bars.forEach(b => b.style.width = "0");
+  bars.forEach((b, i) => later(() => b.style.width = b.dataset.w + "%", 500 + i * 220));
+}
+
+/* 5. 일정 짜기: [종류, 겹친 위치, 겹친 길이, 풀린 위치, 풀린 길이, 겹침 여부] (단위 %) */
+const KIND = { 분해: "--tool", 판금: "--man", 장착: "--mat", 시험: "--sch" };
+const PLAN = {
+  A08: [["판금", 0, 26, 0, 22], ["장착", 24, 22, 23, 20], ["시험", 46, 14, 44, 12]],
+  A09: [["분해", 0, 20, 0, 16], ["판금", 14, 34, 23, 30, 1], ["장착", 48, 22, 54, 20], ["시험", 70, 12, 75, 11]],
+  A10: [["분해", 10, 18, 8, 18], ["판금", 22, 38, 54, 26, 1], ["장착", 60, 20, 81, 14]],
+  A11: [["분해", 26, 18, 28, 16], ["판금", 34, 34, 66, 24, 1], ["장착", 68, 18, 90, 10]],
+  A12: [["분해", 40, 18, 48, 16], ["장착", 60, 18, 66, 18]]
+};
+$("gantt").innerHTML = Object.entries(PLAN).map(([id, bars]) =>
+  `<div class="grow"><b>${id}</b><div class="lane">${bars.map(b => `<div class="bar" style="--c:var(${KIND[b[0]]})">${b[0]}</div>`).join("")}</div></div>`).join("");
+const LOAD_A = [40, 55, 74, 78, 80, 72, 50, 38, 34, 42, 30, 26];
+const LOAD_B = [44, 52, 56, 58, 56, 58, 54, 57, 55, 53, 48, 40];
+$("cols").insertAdjacentHTML("beforeend", "<i></i>".repeat(12));
+function place(solved) {
+  const flat = Object.values(PLAN).flat();
+  document.querySelectorAll(".bar").forEach((el, i) => {
+    const b = flat[i];
+    el.style.left = b[solved ? 3 : 1] + "%"; el.style.width = (b[solved ? 4 : 2] - .6) + "%";
+    el.classList.toggle("clash", !solved && !!b[5]);
+  });
+  document.querySelectorAll("#cols i").forEach((el, i) => {
+    const v = (solved ? LOAD_B : LOAD_A)[i];
+    el.style.height = v + "px"; el.classList.toggle("over", v > 60);
+  });
+  $("state").textContent = solved ? "✓ 겹침 0곳 · 인력 초과 없음" : "▲ 겹침 3곳 · 인력 초과";
+  $("state").className = "tag " + (solved ? "good" : "bad");
+}
+function solve() { place(false); later(() => place(true), 3200); }
+$("replay").onclick = () => { stopAuto(); clear(); solve(); };
+
+/* 6. 미리 돌리기 */
+const GAUGE = [["A08", 92], ["A09", 61], ["A10", 38]];
+const level = p => p >= 80 ? ["--good", "● 안전"] : p >= 50 ? ["--warn", "◆ 주의"] : ["--bad", "▲ 위험"];
+$("gauges").innerHTML = GAUGE.map(([id]) => `
+  <div class="card gauge"><b>${id}</b>
+    <svg viewBox="0 0 130 130"><circle cx="65" cy="65" r="52" stroke="#26324d"/><circle class="arc" cx="65" cy="65" r="52"/><text x="65" y="75">0%</text></svg>
+    <div class="lv"></div><div class="dots">${"<i></i>".repeat(100)}</div></div>`).join("");
+function rehearse() {
+  const boxes = [...document.querySelectorAll(".gauge")];
+  boxes.forEach(b => b.querySelectorAll(".dots i").forEach(d => d.className = ""));
+  let k = 0;
+  const tick = () => {
+    k = Math.min(100, k + 2);
+    $("runs").textContent = (k * 10).toLocaleString();
+    boxes.forEach((box, g) => {
+      const p = GAUGE[g][1], now = Math.round(p * k / 100), [color, word] = level(p);
+      box.querySelector("text").textContent = now + "%";
+      const arc = box.querySelector(".arc");
+      arc.style.strokeDashoffset = 327 * (1 - now / 100); arc.style.stroke = `var(${color})`;
+      box.querySelector(".lv").textContent = k === 100 ? word : "계산 중…";
+      const dots = box.querySelectorAll(".dots i");
+      for (let i = Math.max(0, k - 2); i < k; i++) dots[i].className = (i * 37 + g * 11) % 100 < p ? "ok" : "no";
+    });
+  };
+  for (let i = 1; i <= 50; i++) later(tick, 500 + i * 80);
+}
+
+/* 7. 보드판 */
+let SHIPS;
+const freshShips = () => [
+  { id: "A08", due: "3/14 출고", p: 92, why: "특이사항 없음" },
+  { id: "A09", due: "4/11 출고", p: 61, why: "판금 인력 부족" },
+  { id: "A10", due: "5/09 출고", p: 38, why: "외피 패널 지연" }];
+function drawBoard(flash) {
+  $("board").innerHTML = SHIPS.map(s => {
+    const [c, word] = level(s.p);
+    return `<div class="row ${flash === s.id ? "flash" : ""}"><b>${s.id}</b><span>${s.due}</span>
+      <div><div class="track"><i style="width:${s.p}%;background:var(${c})"></i></div><small>${word} · ${s.why}</small></div>
+      <span class="pct">${s.p}%</span></div>`;
+  }).join("");
+  $("risk").textContent = "위험·주의 " + SHIPS.filter(s => s.p < 80).length + "대";
+}
+function dashboard() {
+  SHIPS = freshShips(); drawBoard(); $("toast").textContent = "";
+  document.querySelectorAll("[data-act], #approve").forEach(b => b.disabled = false);
+}
+const ACT = {
+  a09: [1, 86, "판금 2명 지원 반영", "A09: 61% → 86% 로 올랐습니다."],
+  a10: [2, 81, "대체 자재로 착수 가능", "A10: 38% → 81% 로 올랐습니다."]
+};
+document.querySelectorAll("[data-act]").forEach(btn => btn.onclick = () => {
+  stopAuto();
+  const [i, p, why, msg] = ACT[btn.dataset.act];
+  Object.assign(SHIPS[i], { p, why }); btn.disabled = true; drawBoard(SHIPS[i].id); $("toast").textContent = msg;
+});
+$("approve").onclick = e => { stopAuto(); e.currentTarget.disabled = true; $("toast").textContent = "✓ 승인했습니다. 작업일정에 반영됩니다. (예시)"; };
+
+/* 8. 마무리 */
+[["기록", "현장에서"], ["예측", "머신러닝"], ["일정", "최적화"], ["확인", "시뮬레이션"], ["결정", "담당자"]].forEach(([a, b], i) => {
+  const t = (i / 5) * 2 * Math.PI - Math.PI / 2;
+  $("cycle").insertAdjacentHTML("beforeend",
+    `<div class="card node up" style="--d:${i * .25}s;left:${50 + 38 * Math.cos(t)}%;top:${50 + 38 * Math.sin(t)}%">${a}<small>${b}</small></div>`);
+});
+
+/* 장면 넘기기 */
+const ENTER = [goal, collect, null, forecast, solve, rehearse, dashboard, null];
+$("segs").innerHTML = scenes.map((s, i) => `<button aria-label="${i + 1}번 장면 ${s.dataset.title}"><span><i></i></span></button>`).join("");
+const segs = [...$("segs").children];
+function go(i) {
+  clear();
+  cur = (i + scenes.length) % scenes.length; elapsed = 0;
+  scenes.forEach((s, k) => s.classList.toggle("on", k === cur));
+  scenes[cur].scrollTop = 0;
+  segs.forEach((b, k) => { b.classList.toggle("past", k < cur); b.querySelector("i").style.width = ""; });
+  $("where").textContent = `${cur + 1} / ${scenes.length} · ${scenes[cur].dataset.title}`;
+  ENTER[cur] && ENTER[cur]();
+}
+function label() { $("play").textContent = auto ? "❚❚ 멈춤" : "▶ 자동"; }
+function stopAuto() { auto = false; label(); }
+segs.forEach((b, i) => b.onclick = () => go(i));
+$("prev").onclick = () => go(cur - 1);
+$("next").onclick = () => go(cur + 1);
+$("again").onclick = () => { auto = !still; label(); go(0); };
+$("play").onclick = () => { auto = !auto; label(); };
+addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") go(cur + 1);
+  if (e.key === "ArrowLeft") go(cur - 1);
+});
+addEventListener("resize", () => cur === 1 && wires());
+setInterval(() => {
+  if (!auto || document.hidden) return;
+  elapsed += .1;
+  segs[cur].querySelector("i").style.width = Math.min(100, elapsed / DUR[cur] * 100) + "%";
+  if (elapsed >= DUR[cur]) { if (cur < scenes.length - 1) go(cur + 1); else stopAuto(); }
+}, 100);
+
+/* 배경 별 */
+const cv = $("sky"), cx = cv.getContext("2d");
+let stars = [];
+function size() {
+  cv.width = innerWidth; cv.height = innerHeight;
+  stars = Array.from({length: Math.min(110, innerWidth / 9)}, () => ({x: Math.random() * cv.width, y: Math.random() * cv.height, v: .1 + Math.random() * .5}));
+}
+function drift() {
+  cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = "#9cc4ff";
+  stars.forEach(s => { s.x -= s.v; if (s.x < 0) s.x = cv.width; cx.globalAlpha = s.v; cx.fillRect(s.x, s.y, s.v * 5, 1.5); });
+  requestAnimationFrame(drift);
+}
+addEventListener("resize", size); size(); if (!still) drift();
+
+label(); go(0);
+})();
+</script>
+</body>
+</html>

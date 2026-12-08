@@ -9,6 +9,7 @@
     ["remove_list.html", "자재소모"],
     ["material_request.html", "자재청구"],
     ["analytics.html", "전체분석"],
+    ["schedule-ai.html", "✈ 일정 AI 시연"],
   ];
   const here = location.pathname.split("/").pop() || "index.html";
   const nav = document.createElement("nav");
@@ -16,6 +17,7 @@
   nav.setAttribute("aria-label", "작업 바로가기");
   nav.innerHTML = LINKS.map(([href, label]) =>
     `<a href="${href}"${href === here ? ' class="is-on" aria-current="page"' : ""}>${label}</a>`).join("");
+  nav.lastElementChild.style.gridColumn = "1 / -1"; // 휴대폰 3칸 격자에서 마지막 줄을 가득 채움
   const header = document.querySelector("header");
   if (header) header.after(nav); else document.body.prepend(nav);
 })();
