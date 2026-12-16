@@ -1,0 +1,134 @@
+/*
+ * 단체 주문 — 화면과 상관없는 계산만 모은 파일 (order.html · app.js 가 함께 씁니다)
+ *
+ * 저장 자리는 항상 같습니다. 새 주문을 열면 같은 자리에 덮어써서 용량이 늘지 않습니다.
+ *   order/info                 회차·제목·설명·연 사람·마감 시각
+ *   order/items/01~10          품목 (최대 10개)
+ *   order/entries/{아이디}     한 사람의 주문 한 장 (lines 0~9) 또는 '이번엔 안 해요'
+ */
+export const MAX_ITEMS = 10, MAX_LINES = 10, MAX_QTY = 20;
+export const SLOTS = Array.from({ length: MAX_ITEMS }, (_, i) => String(i + 1).padStart(2, "0"));
+export const KINDS = { drink: "음료", meal: "식사" };
+export const TEMPS = { both: ["아이스", "HOT"], hot: ["HOT"], ice: ["아이스"] };
+/** 화면과 복사 글에서 나누는 묶음. 아이스·HOT 둘 다 되는 음료는 양쪽에 나옵니다. */
+export const GROUPS = [["아이스", "아이스 음료"], ["HOT", "HOT 음료"], ["", "그 밖의 음료"], ["meal", "식사"]];
+export const groupsOf = it => it.kind === "meal" ? ["meal"] : TEMPS[it.temp] || [""];
+export const upLabel = kind => kind === "drink" ? "큰 사이즈" : "곱빼기";
+
+export const isOpen = (info, now) => !!info && now < info.closeAt;
+export const won = n => Number(n || 0).toLocaleString("ko-KR") + "원";
+
+/** 품목과 고른 옵션으로 주문 한 줄을 만듭니다. 이름·가격은 주문할 때 값을 그대로 적어 둡니다. */
+export function makeLine(slot, item, pick) {
+  const qty = Math.floor(Number(pick.qty));
+  if (!(qty >= 1 && qty <= MAX_QTY)) throw new Error(`수량은 1~${MAX_QTY}개로 넣어 주세요.`);
+  const line = { item: slot, name: item.name, qty, price: item.price };
+  const opts = [];
+  if (item.kind === "drink" && TEMPS[item.temp]) {
+    if (!TEMPS[item.temp].includes(pick.temp)) throw new Error("아이스 / HOT이 바뀌었습니다. 닫고 다시 골라 주세요.");
+    line.temp = pick.temp;
+  }
+  if (typeof item.up === "number" && pick.up) { opts.push(upLabel(item.kind)); line.price += item.up; }
+  if (opts.length) line.opt = opts.join("·");
+  const memo = String(pick.memo || "").trim().slice(0, 40);
+  if (memo) line.memo = memo;
+  return line;
+}
+
+export const linesOf = e => Object.entries((e && e.lines) || {}).filter(([, l]) => l).sort(([a], [b]) => a - b);
+export const entryTotal = e => linesOf(e).reduce((s, [, l]) => s + l.price * l.qty, 0);
+
+/** 같은 품목·옵션·요청이면 수량만 더하고, 아니면 빈 줄에 넣습니다. */
+export function addLine(lines, line) {
+  const out = { ...(lines || {}) };
+  for (const [k, l] of Object.entries(out)) {
+    if (l && l.item === line.item && l.price === line.price && (l.temp || "") === (line.temp || "") && (l.opt || "") === (line.opt || "") && (l.memo || "") === (line.memo || "")) {
+      if (l.qty + line.qty > MAX_QTY) throw new Error(`한 메뉴는 ${MAX_QTY}개까지 담을 수 있습니다.`);
+      out[k] = { ...l, qty: l.qty + line.qty };
+      return out;
+    }
+  }
+  for (let i = 0; i < MAX_LINES; i++) if (!out[i]) { out[i] = line; return out; }
+  throw new Error(`한 사람은 ${MAX_LINES}가지까지 담을 수 있습니다.`);
+}
+
+export const qtyKey = (slot, temp) => slot + "|" + (temp || "");
+/** 이번 회차 주문만 셉니다. */
+export function summary(entries, round) {
+  const s = { people: 0, skip: 0, qty: {} };
+  for (const e of Object.values(entries || {})) {
+    if (!e || e.round !== round) continue;
+    if (e.state === "skip") { s.skip++; continue; }
+    const ls = linesOf(e);
+    if (!ls.length) continue;
+    s.people++;
+    for (const [, l] of ls) { const k = qtyKey(l.item, l.temp); s.qty[k] = (s.qty[k] || 0) + l.qty; }
+  }
+  return s;
+}
+
+export function leftText(ms) {
+  if (ms <= 0) return "마감";
+  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  if (d) return `${d}일 ${h}시간 남음`;
+  if (h) return `${h}시간 ${m % 60}분 남음`;
+  if (m) return `${m}분 남음`;
+  return `${Math.ceil(ms / 1000)}초 남음`;
+}
+
+const p2 = n => String(n).padStart(2, "0");
+/** 오늘이면 '15:00', 다른 날이면 '12/17 15:00' */
+export function timeText(ts, now = Date.now()) {
+  const d = new Date(ts), t = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  return d.toDateString() === new Date(now).toDateString() ? t : `${d.getMonth() + 1}/${d.getDate()} ${t}`;
+}
+/** <input type="datetime-local"> 에 넣는 값 */
+export function toLocalInput(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+/* ---------- 정리된 내역: 복사해서 옮길 수 있는 글자만 ---------- */
+export const lineName = l => (l.temp ? l.temp + " " : "") + l.name + (l.opt ? ` (${l.opt})` : "");
+const head = (info, now) => `[${info.title}]${isOpen(info, now) ? " 마감 전 중간 집계" : ""}`;
+const current = order => Object.entries(order.entries || {}).filter(([, e]) => e && e.round === order.info.round);
+
+/** 품목별: 업체에 보내는 글. 주문한 사람 이름은 넣지 않습니다. */
+export function itemText(order, now) {
+  const groups = Object.fromEntries(GROUPS.map(([g]) => [g, new Map()]));
+  let qty = 0, sum = 0;
+  for (const [, e] of current(order)) for (const [, l] of linesOf(e)) {
+    const it = (order.items || {})[l.item], g = groups[it && it.kind === "meal" ? "meal" : l.temp || ""], k = lineName(l);
+    if (!g.has(k)) g.set(k, { qty: 0, memo: new Map() });
+    const r = g.get(k); r.qty += l.qty; qty += l.qty; sum += l.price * l.qty;
+    if (l.memo) r.memo.set(l.memo, (r.memo.get(l.memo) || 0) + l.qty);
+  }
+  const out = [head(order.info, now)];
+  for (const [kind, label] of GROUPS) {
+    if (!groups[kind].size) continue;
+    out.push("", label);
+    for (const [k, r] of [...groups[kind]].sort(([a], [b]) => a.localeCompare(b, "ko"))) {
+      out.push(`- ${k} ${r.qty}개`);
+      for (const [m, n] of r.memo) out.push(`   요청: ${m} ${n}개`);
+    }
+  }
+  out.push("", `합계 ${qty}개 / ${won(sum)}`);
+  return out.join("\n");
+}
+
+/** 사람별: 나눠 주고 돈을 걷을 때 쓰는 글. members 는 보드판 회원 아이디 */
+export function peopleText(order, members, now) {
+  const all = current(order), by = ([a], [b]) => a.localeCompare(b, "ko"), out = [head(order.info, now), ""];
+  const ordered = all.filter(([, e]) => linesOf(e).length).sort(by);
+  let sum = 0;
+  for (const [u, e] of ordered) {
+    sum += entryTotal(e);
+    out.push(`${u}: ${linesOf(e).map(([, l]) => `${lineName(l)} ${l.qty}${l.memo ? ` [${l.memo}]` : ""}`).join(", ")} / ${won(entryTotal(e))}`);
+  }
+  out.push("", `주문 ${ordered.length}명 / ${won(sum)}`);
+  const skip = all.filter(([, e]) => e.state === "skip").map(([u]) => u), done = new Set([...skip, ...ordered.map(([u]) => u)]);
+  const none = (members || []).filter(u => u !== "admin" && !done.has(u));
+  if (skip.length) out.push(`안 함 ${skip.length}명: ${skip.join(", ")}`);
+  if (none.length) out.push(`미응답 ${none.length}명: ${none.join(", ")}`);
+  return out.join("\n");
+}

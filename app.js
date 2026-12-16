@@ -13,6 +13,7 @@ import {
   orderByChild,
   equalTo
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { isOpen as orderOpen, timeText } from "./order-core.js?v=20261216";
 import { watchNewRequests } from "./matreq-notify.js?v=20261129";
 
 const whenDomReady = fn => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fn) : fn());
@@ -422,6 +423,23 @@ whenDomReady(() => {
     matReqBadge.textContent = open;
     matReqBadge.hidden = open === 0;
   });
+
+  // 단체주문: 진행 중이면 마감 시각을 배지로 (규칙 게시 전에는 조용히 숨김)
+  const orderBadge = document.getElementById("orderBadge");
+  let orderInfo = null, timeOffset = 0;
+  const drawOrder = () => {
+    if (!orderBadge) return;
+    const now = Date.now() + timeOffset, on = orderOpen(orderInfo, now);
+    orderBadge.hidden = !on;
+    if (on) {
+      const t = timeText(orderInfo.closeAt, now);
+      orderBadge.textContent = t.split(" ")[0];            // 오늘이면 시각, 다른 날이면 날짜만
+      orderBadge.setAttribute("aria-label", t + " 마감");
+    }
+  };
+  onValue(ref(db, ".info/serverTimeOffset"), (snap) => { timeOffset = snap.val() || 0; drawOrder(); });
+  onValue(ref(db, "order/info"), (snap) => { orderInfo = snap.val(); drawOrder(); }, () => {});
+  setInterval(drawOrder, 30000);
 
   // 자재청구 담당자에게 새 청구 폰 알림 (권한은 자재청구 페이지의 '알림 켜기'에서)
   watchNewRequests(db, username);

@@ -19,6 +19,9 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
 > **2026-12-01 — 자재 분석(대시보드)용 `stats`·`stats_test` 경로를 추가했습니다.** 실데이터 월별 요약은 `stats`, 테스트 자료는 `stats_test`(통째로 넣고 통째로 지움).
 > 지금 게시된 규칙이 A안이면 A안을, `auth != null` 규칙(`docs/database.rules.auth.json`)을 게시했다면 그 파일 전체를 다시 붙여넣고 게시하세요.
 
+> **2026-12-16 — 단체 주문을 추가했습니다.** `order` 경로가 새로 필요합니다. 규칙을 다시 게시하지 않으면 **주문판 열기와 주문이 거부**됩니다.
+> 지금 콘솔의 규칙에 `auth != null` 이 보이면 `docs/database.rules.auth.json` 을, 없으면 `database.rules.json` 을 게시하세요.
+
 > **2026-11-30 — 로그인한 앱만 읽고 쓰기(`auth != null`) 준비 완료.** 모든 페이지가 DB 를 쓰기 전에 Firebase 익명 로그인을 합니다(`auth-ready.js`).
 > 저녁 게시 순서: ① 콘솔 **Authentication → Sign-in method → 익명(Anonymous) 사용 설정** → ② 앱을 한 번 열어 **Authentication → Users** 에 익명 사용자가 생기는지 확인
 > → ③ `docs/database.rules.auth.json` 전체를 규칙에 붙여넣고 게시 → ④ 문제가 생기면 `database.rules.json`(지금 규칙)을 다시 게시해 되돌림.
@@ -482,6 +485,72 @@ Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 �
       "need": {
         "$proc": {
           "$tool": { ".validate": "$proc.length <= 10 && $tool.length <= 20 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 20" }
+        }
+      },
+      "$other": { ".validate": false }
+    },
+    "order": {
+      ".read": true,
+      "info": {
+        ".write": "newData.exists()",
+        ".validate": "newData.hasChildren(['round', 'title', 'by', 'openedAt', 'closeAt'])",
+        "round":    { ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || (newData.val() === data.val() + 1 && data.parent().child('closeAt').val() <= now))" },
+        "title":    { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "desc":     { ".validate": "newData.isString() && newData.val().length <= 300" },
+        "by":       { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "openedAt": { ".validate": "newData.isNumber()" },
+        "closeAt":  { ".validate": "newData.isNumber() && newData.val() <= now + 1296000000" },
+        "$other":   { ".validate": false }
+      },
+      "items": {
+        ".write": true,
+        "$slot": {
+          ".validate": "$slot.matches(/^(0[1-9]|10)$/) && newData.hasChildren(['kind', 'name', 'price'])",
+          "kind":      { ".validate": "newData.val() === 'drink' || newData.val() === 'meal'" },
+          "name":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "price":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999" },
+          "desc":      { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "temp":      { ".validate": "newData.val() === 'both' || newData.val() === 'hot' || newData.val() === 'ice'" },
+          "up":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999" },
+          "art":       { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "sold":      { ".validate": "newData.isBoolean()" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": false }
+        }
+      },
+      "entries": {
+        ".write": "!newData.exists() && newData.parent().child('info/round').val() !== data.parent().child('info/round').val()",
+        "$user": {
+          ".write": "newData.parent().parent().child('info/closeAt').val() > now && root.child('users').child($user).exists()",
+          ".validate": "newData.hasChildren(['round', 'state', 'updatedAt', 'by']) && newData.child('round').val() === newData.parent().parent().child('info/round').val()",
+          "round":     { ".validate": "newData.isNumber()" },
+          "state":     { ".validate": "newData.val() === 'order' || newData.val() === 'skip'" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "lines": {
+            "$n": {
+              ".validate": "$n.matches(/^[0-9]$/) && newData.hasChildren(['item', 'name', 'qty', 'price'])",
+              "item":  { ".validate": "newData.isString() && newData.val().matches(/^(0[1-9]|10)$/)" },
+              "name":  { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "qty":   { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
+              "price": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1999998" },
+              "temp":  { ".validate": "newData.val() === '아이스' || newData.val() === 'HOT'" },
+              "opt":   { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "memo":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "checks": {
+        ".write": true,
+        "$user": {
+          ".validate": "root.child('users').child($user).exists()",
+          "paid":     { ".validate": "newData.isBoolean()" },
+          "received": { ".validate": "newData.isBoolean()" },
+          "by":       { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "$other":   { ".validate": false }
         }
       },
       "$other": { ".validate": false }

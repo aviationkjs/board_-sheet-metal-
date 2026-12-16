@@ -452,7 +452,8 @@ header {
   overflow-x: auto;
 }
 
-.tab {
+.tab,
+.tab-link {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-2);
@@ -469,8 +470,15 @@ header {
   white-space: nowrap;
 }
 
-.tab:hover {
+.tab:hover,
+.tab-link:hover {
   color: var(--color-text-primary);
+}
+
+/* 단체주문: 탭처럼 보이지만 다른 페이지(order.html)로 가는 링크. 진행 중이면 옆에 마감 시각 */
+.tab-link {
+  gap: var(--spacing-1);
+  text-decoration: none;
 }
 
 /* 1층: 다른 페이지로 바로 가는 버튼 (자재소모 · 자재청구 · 자재분석 · 작업간트) */
@@ -1103,7 +1111,7 @@ header {
 @media (max-width: 600px) {
   .tabs { top: 53px; }
   .tabs-row { padding-left: var(--spacing-3); padding-right: var(--spacing-3); }
-  .tab { padding: 0 var(--spacing-3); }
+  .tab, .tab-link { padding: 0 var(--spacing-2); }
   .tab-go { padding: 0 var(--spacing-2); }
   .tabs-work { display: grid; grid-template-columns: repeat(3, 1fr); }
 

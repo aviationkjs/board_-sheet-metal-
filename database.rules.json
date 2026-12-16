@@ -446,6 +446,72 @@
       },
       "$other": { ".validate": false }
     },
+    "order": {
+      ".read": true,
+      "info": {
+        ".write": "newData.exists()",
+        ".validate": "newData.hasChildren(['round', 'title', 'by', 'openedAt', 'closeAt'])",
+        "round":    { ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val() || (newData.val() === data.val() + 1 && data.parent().child('closeAt').val() <= now))" },
+        "title":    { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "desc":     { ".validate": "newData.isString() && newData.val().length <= 300" },
+        "by":       { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "openedAt": { ".validate": "newData.isNumber()" },
+        "closeAt":  { ".validate": "newData.isNumber() && newData.val() <= now + 1296000000" },
+        "$other":   { ".validate": false }
+      },
+      "items": {
+        ".write": true,
+        "$slot": {
+          ".validate": "$slot.matches(/^(0[1-9]|10)$/) && newData.hasChildren(['kind', 'name', 'price'])",
+          "kind":      { ".validate": "newData.val() === 'drink' || newData.val() === 'meal'" },
+          "name":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "price":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999" },
+          "desc":      { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "temp":      { ".validate": "newData.val() === 'both' || newData.val() === 'hot' || newData.val() === 'ice'" },
+          "up":        { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999" },
+          "art":       { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "sold":      { ".validate": "newData.isBoolean()" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "$other":    { ".validate": false }
+        }
+      },
+      "entries": {
+        ".write": "!newData.exists() && newData.parent().child('info/round').val() !== data.parent().child('info/round').val()",
+        "$user": {
+          ".write": "newData.parent().parent().child('info/closeAt').val() > now && root.child('users').child($user).exists()",
+          ".validate": "newData.hasChildren(['round', 'state', 'updatedAt', 'by']) && newData.child('round').val() === newData.parent().parent().child('info/round').val()",
+          "round":     { ".validate": "newData.isNumber()" },
+          "state":     { ".validate": "newData.val() === 'order' || newData.val() === 'skip'" },
+          "updatedAt": { ".validate": "newData.isNumber()" },
+          "by":        { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "lines": {
+            "$n": {
+              ".validate": "$n.matches(/^[0-9]$/) && newData.hasChildren(['item', 'name', 'qty', 'price'])",
+              "item":  { ".validate": "newData.isString() && newData.val().matches(/^(0[1-9]|10)$/)" },
+              "name":  { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "qty":   { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
+              "price": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1999998" },
+              "temp":  { ".validate": "newData.val() === '아이스' || newData.val() === 'HOT'" },
+              "opt":   { ".validate": "newData.isString() && newData.val().length <= 30" },
+              "memo":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "checks": {
+        ".write": true,
+        "$user": {
+          ".validate": "root.child('users').child($user).exists()",
+          "paid":     { ".validate": "newData.isBoolean()" },
+          "received": { ".validate": "newData.isBoolean()" },
+          "by":       { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "$other":   { ".validate": false }
+        }
+      },
+      "$other": { ".validate": false }
+    },
     "takryu_scores": {
       ".read": true,
       "$key": {
