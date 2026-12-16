@@ -20,6 +20,7 @@ export const won = n => Number(n || 0).toLocaleString("ko-KR") + "원";
 
 /** 품목과 고른 옵션으로 주문 한 줄을 만듭니다. 이름·가격은 주문할 때 값을 그대로 적어 둡니다. */
 export function makeLine(slot, item, pick) {
+  if (item.sold) throw new Error("품절된 메뉴입니다. 다른 메뉴를 골라 주세요.");
   const qty = Math.floor(Number(pick.qty));
   if (!(qty >= 1 && qty <= MAX_QTY)) throw new Error(`수량은 1~${MAX_QTY}개로 넣어 주세요.`);
   const line = { item: slot, name: item.name, qty, price: item.price };
@@ -36,7 +37,29 @@ export function makeLine(slot, item, pick) {
 }
 
 export const linesOf = e => Object.entries((e && e.lines) || {}).filter(([, l]) => l).sort(([a], [b]) => a - b);
-export const entryTotal = e => linesOf(e).reduce((s, [, l]) => s + l.price * l.qty, 0);
+
+/**
+ * 주문한 뒤 품목이 바뀌었는지 봅니다. 주문 줄에는 주문할 때의 이름·가격이 남아 있어서 저절로 바뀌지 않습니다.
+ *   ok: 그대로 · changed: 이름/가격이 바뀜(본인이 확인하면 새 내용으로) · repick: 고른 옵션이 없어짐 · sold: 품절(합계에서 뺌)
+ */
+export function lineState(l, item) {
+  if (!item || item.sold) return "sold";
+  const up = !!l.opt;
+  if ((l.temp || "") && !(TEMPS[item.temp] || []).includes(l.temp)) return "repick";
+  if (!l.temp && item.kind === "drink" && TEMPS[item.temp]) return "repick";
+  if (up && typeof item.up !== "number") return "repick";
+  return l.name === item.name && l.price === item.price + (up ? item.up : 0) ? "ok" : "changed";
+}
+/** 품절을 뺀, 실제로 발주할 줄 */
+export const liveLines = (e, items) => linesOf(e).filter(([, l]) => lineState(l, (items || {})[l.item]) !== "sold");
+/** 본인이 다시 확인하거나 골라야 하는 주문인지 */
+export const needsCheck = (e, items) => linesOf(e).some(([, l]) => lineState(l, (items || {})[l.item]) !== "ok");
+/** 바뀐 내용을 받아들인 새 주문 줄들 */
+export function acceptLine(lines, key, item) {
+  const { [key]: l, ...rest } = lines;
+  return addLine(rest, makeLine(l.item, item, { temp: l.temp, up: !!l.opt, qty: l.qty, memo: l.memo }));
+}
+export const entryTotal = (e, items) => liveLines(e, items).reduce((s, [, l]) => s + l.price * l.qty, 0);
 
 /** 같은 품목·옵션·요청이면 수량만 더하고, 아니면 빈 줄에 넣습니다. */
 export function addLine(lines, line) {
@@ -54,12 +77,12 @@ export function addLine(lines, line) {
 
 export const qtyKey = (slot, temp) => slot + "|" + (temp || "");
 /** 이번 회차 주문만 셉니다. */
-export function summary(entries, round) {
+export function summary(entries, round, items) {
   const s = { people: 0, skip: 0, qty: {} };
   for (const e of Object.values(entries || {})) {
     if (!e || e.round !== round) continue;
     if (e.state === "skip") { s.skip++; continue; }
-    const ls = linesOf(e);
+    const ls = liveLines(e, items);
     if (!ls.length) continue;
     s.people++;
     for (const [, l] of ls) { const k = qtyKey(l.item, l.temp); s.qty[k] = (s.qty[k] || 0) + l.qty; }
@@ -97,7 +120,7 @@ const current = order => Object.entries(order.entries || {}).filter(([, e]) => e
 export function itemText(order, now) {
   const groups = Object.fromEntries(GROUPS.map(([g]) => [g, new Map()]));
   let qty = 0, sum = 0;
-  for (const [, e] of current(order)) for (const [, l] of linesOf(e)) {
+  for (const [, e] of current(order)) for (const [, l] of liveLines(e, order.items)) {
     const it = (order.items || {})[l.item], g = groups[it && it.kind === "meal" ? "meal" : l.temp || ""], k = lineName(l);
     if (!g.has(k)) g.set(k, { qty: 0, memo: new Map() });
     const r = g.get(k); r.qty += l.qty; qty += l.qty; sum += l.price * l.qty;
@@ -119,16 +142,18 @@ export function itemText(order, now) {
 /** 사람별: 나눠 주고 돈을 걷을 때 쓰는 글. members 는 보드판 회원 아이디 */
 export function peopleText(order, members, now) {
   const all = current(order), by = ([a], [b]) => a.localeCompare(b, "ko"), out = [head(order.info, now), ""];
-  const ordered = all.filter(([, e]) => linesOf(e).length).sort(by);
+  const ordered = all.filter(([, e]) => liveLines(e, order.items).length).sort(by);
   let sum = 0;
   for (const [u, e] of ordered) {
-    sum += entryTotal(e);
-    out.push(`${u}: ${linesOf(e).map(([, l]) => `${lineName(l)} ${l.qty}${l.memo ? ` [${l.memo}]` : ""}`).join(", ")} / ${won(entryTotal(e))}`);
+    sum += entryTotal(e, order.items);
+    out.push(`${u}: ${liveLines(e, order.items).map(([, l]) => `${lineName(l)} ${l.qty}${l.memo ? ` [${l.memo}]` : ""}`).join(", ")} / ${won(entryTotal(e, order.items))}`);
   }
   out.push("", `주문 ${ordered.length}명 / ${won(sum)}`);
-  const skip = all.filter(([, e]) => e.state === "skip").map(([u]) => u), done = new Set([...skip, ...ordered.map(([u]) => u)]);
+  const skip = all.filter(([, e]) => e.state === "skip").map(([u]) => u), done = new Set(all.map(([u]) => u));
+  const check = all.filter(([, e]) => needsCheck(e, order.items)).sort(by).map(([u]) => u);
   const none = (members || []).filter(u => u !== "admin" && !done.has(u));
   if (skip.length) out.push(`안 함 ${skip.length}명: ${skip.join(", ")}`);
+  if (check.length) out.push(`다시 확인할 사람 ${check.length}명: ${check.join(", ")}`);
   if (none.length) out.push(`미응답 ${none.length}명: ${none.join(", ")}`);
   return out.join("\n");
 }
