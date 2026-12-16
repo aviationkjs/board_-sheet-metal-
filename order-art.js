@@ -4,7 +4,8 @@
  */
 export const ARTS = {
   drink: { coffee: "커피", latte: "라떼", tea: "차", ade: "에이드·주스", bottle: "병·캔" },
-  meal:  { rice: "밥", noodle: "면", soup: "국·찌개", snack: "분식·빵" }
+  meal:  { rice: "밥", noodle: "면", soup: "국·찌개", snack: "분식·빵" },
+  shirt: {}                                                    // 모양은 하나, 색은 주문할 때 고름
 };
 const has = (s, ...w) => w.some(x => s.includes(x));
 
@@ -67,9 +68,26 @@ const MEAL = {
   snack: `<path d="M9 28c0-11 10-17 23-17s23 6 23 17z" fill="#E7A550" stroke="${L}" stroke-width="2" stroke-linejoin="round"/><g fill="#FFF3E2"><ellipse cx="24" cy="19" rx="2" ry="1.2"/><ellipse cx="34" cy="17" rx="2" ry="1.2"/><ellipse cx="42" cy="22" rx="2" ry="1.2"/></g><path d="M7 31c4-4 8 3 12 0s8 3 13 0 9 3 13 0 8 3 12 0v5H7z" fill="#7FB44B"/><rect x="8" y="36" width="48" height="7" rx="3" fill="#8A4A2C" stroke="${L}" stroke-width="1.5"/><path d="M9 43h46v4c0 5-4 8-9 8H18c-5 0-9-3-9-8z" fill="#E7A550" stroke="${L}" stroke-width="2" stroke-linejoin="round"/>`
 };
 
+/** 티셔츠: [몸판, 그늘, 바느질선] */
+const SHIRT = {
+  "검은색": ["#25272B", "#111214", "#70757D"], "초록색": ["#2F8A50", "#216A3B", "#A5DDB8"], "갈색": ["#85552F", "#653E20", "#DDB48F"],
+  "군청색": ["#25407F", "#182C5C", "#93ABE3"], "흰색": ["#FFFFFF", "#E3E8ED", "#A3AFBA"]
+};
+function shirt(color) {
+  const [c, dark, seam] = SHIRT[color] || SHIRT["검은색"];
+  return `<path d="M23 8 10 14 2 28l10 6 4-6v28c0 2 1 3 3 3h26c2 0 3-1 3-3V28l4 6 10-6-8-14-13-6c-3 6-15 6-18 0z" fill="${c}"/>
+    <path d="M48 28v28c0 2-1 3-3 3h-7c5-9 5-22 4-35z" fill="${dark}" opacity=".75"/>
+    <path d="M23 8c3 6 15 6 18 0l2 1c-3 9-19 9-22 0z" fill="${dark}"/>
+    <path d="M5 26.5l9 5.2M59 26.5l-9 5.2M17 55h30" fill="none" stroke="${seam}" stroke-width="1.2" stroke-dasharray="2 1.5"/>
+    <path d="M16 28c0-4-.5-7-2-10M48 28c0-4 .5-7 2-10" fill="none" stroke="${seam}" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M23 8 10 14 2 28l10 6 4-6v28c0 2 1 3 3 3h26c2 0 3-1 3-3V28l4 6 10-6-8-14-13-6c-3 6-15 6-18 0z" fill="none" stroke="${L}" stroke-width="2" stroke-linejoin="round"/>`;
+}
+
 /** temp: "아이스" | "HOT" | "" — 온도 구분이 없는 음료는 차가운 컵으로 그립니다 */
-export function art(item, temp) {
+export function art(item, temp, color) {
+  if (item.kind === "shirt") return svg(shirt(color));
   const list = ARTS[item.kind] || ARTS.drink, k = list[item.art] ? item.art : guessArt(item.kind, item.name);
   const body = item.kind === "meal" ? MEAL[k] : k === "bottle" ? bottle(tint(k, item.name)) : temp === "HOT" ? hotCup(tint(k, item.name), k) : iceCup(tint(k, item.name), k);
-  return `<svg class="art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${body}</svg>`;
+  return svg(body);
 }
+const svg = body => `<svg class="art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${body}</svg>`;
