@@ -50,10 +50,10 @@
   .color { display: block; padding: 4px 0; border: 1px solid var(--color-border); border-radius: var(--radius-element); background: #EAF1F7; color: #22303C; font: inherit; font-size: 12px; line-height: 16px; text-align: center; }
   button.color { cursor: pointer; }
   .color .art { width: 44px; height: 44px; margin: 0 auto 2px; }
-  #pickOpts .colors label { position: relative; }
-  #pickOpts .colors input { position: absolute; inset: 0; opacity: 0; }
-  #pickOpts .colors input:checked + .color { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent); font-weight: var(--font-weight-semibold); }
-  #pickOpts .colors input:focus-visible + .color { box-shadow: 0 0 0 4px var(--color-accent-muted); }
+  .colors label { position: relative; }
+  .colors input { position: absolute; inset: 0; opacity: 0; }
+  .colors input:checked + .color { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent); font-weight: var(--font-weight-semibold); }
+  .colors input:focus-visible + .color { box-shadow: 0 0 0 4px var(--color-accent-muted); }
   .chips.sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .side { display: flex; flex-direction: column; gap: var(--spacing-1); }
   .total { display: flex; justify-content: space-between; padding-top: var(--spacing-3); border-top: 1px solid var(--color-border-emphasized); font-weight: var(--font-weight-semibold); }
@@ -142,7 +142,7 @@
 <dialog id="openDlg" aria-labelledby="openTitle">
   <form id="openForm" novalidate>
     <h2 id="openTitle">새 주문판 열기</h2>
-    <p class="hint" id="oEditHint" hidden>이름이나 가격을 바꾸면 이미 주문한 사람에게 다시 확인을 요청합니다. 확인하기 전에는 주문할 때 가격이 그대로 남습니다.</p>
+    <p class="hint" id="oEditHint" hidden>이름이나 가격을 바꾸거나 티셔츠 색을 빼면 이미 주문한 사람에게 다시 확인을 요청합니다. 확인하기 전에는 주문할 때 가격이 그대로 남습니다.</p>
     <div class="warn" id="oWarn" hidden></div>
     <div class="f" id="oCopyBox" hidden><button type="button" class="btn" style="width:100%" data-act="copyAll" id="oCopy"></button></div>
     <label class="f"><span>제목</span><input class="field" id="oTitle" maxlength="40" placeholder="예) 수요일 점심 주문"></label>
@@ -172,9 +172,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { authReady } from "./auth-ready.js?v=20261130";
 import { getDatabase, ref, get, onValue, update as fbUpdate, set as fbSet, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import * as C from "./order-core.js?v=20261216c";
+import * as C from "./order-core.js?v=20261216d";
 import * as Demo from "./order-demo.js?v=20261216b";
-import { art, ARTS } from "./order-art.js?v=20261216b";
+import { art, ARTS } from "./order-art.js?v=20261216c";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
@@ -328,7 +328,7 @@ function render() {
         const op = [typeof it.up === "number" ? `${C.upLabel(it.kind)} +${C.won(it.up)}` : "", n ? `현재\u00a0${n}개` : ""].filter(Boolean).join(" · ");
         const fresh = it.updatedAt && it.updatedAt > i.openedAt;
         return `<div class="item${it.sold ? " off" : ""}"><div class="pic">${art(it, temp)}</div><div class="t"><span class="n">${esc(it.name)}</span> ${C.won(it.price)}${it.sold ? ` <span class="badge">품절</span>` : fresh ? ` <span class="badge badge-info">변경됨</span>` : ""}${it.desc ? `<br>${esc(it.desc)}` : ""}${op ? `<br><small>${esc(op)}</small>` : ""}</div>
-          <div class="side">${on && !it.sold ? `<button class="btn btn-primary" data-pick="${s}" data-temp="${temp}" ${off} aria-label="${esc((temp ? temp + " " : "") + it.name)} 담기">담기</button>` : ""}${canManage ? `<button class="btn btn-sm" data-sold="${s}" ${off} aria-label="${esc(it.name)} ${it.sold ? "다시 받기" : "품절로 바꾸기"}">${it.sold ? "다시 받기" : "품절"}</button>` : ""}</div>${g === "shirt" ? `<div class="colors">${C.COLORS.map(c => on && !it.sold
+          <div class="side">${on && !it.sold ? `<button class="btn btn-primary" data-pick="${s}" data-temp="${temp}" ${off} aria-label="${esc((temp ? temp + " " : "") + it.name)} 담기">담기</button>` : ""}${canManage ? `<button class="btn btn-sm" data-sold="${s}" ${off} aria-label="${esc(it.name)} ${it.sold ? "다시 받기" : "품절로 바꾸기"}">${it.sold ? "다시 받기" : "품절"}</button>` : ""}</div>${g === "shirt" ? `<div class="colors">${C.colorsOf(it).map(c => on && !it.sold
             ? `<button class="color" data-pick="${s}" data-temp="" data-color="${c}" ${off} aria-label="${esc(it.name)} ${c} 담기">${art(it, "", c)}${c}</button>`
             : `<span class="color">${art(it, "", c)}${c}</span>`).join("")}</div>` : ""}</div>`;
       }).join("")}</section>` : "";
@@ -406,7 +406,7 @@ function openPick(slot, temp, color) {
   $("pickPic").innerHTML = art(it, temp, color);
   $("pickTitle").textContent = `${temp ? temp + " " : ""}${it.name} ${C.won(it.price)}`;
   $("pickOpts").innerHTML = it.kind === "shirt"
-    ? `<fieldset class="f"><legend>색</legend><div class="colors">${C.COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${c === color ? "checked" : ""}><span class="color">${art(it, "", c)}${c}</span></label>`).join("")}</div></fieldset>
+    ? `<fieldset class="f"><legend>색</legend><div class="colors">${C.colorsOf(it).map(c => `<label><input type="radio" name="color" value="${c}" ${c === color ? "checked" : ""}><span class="color">${art(it, "", c)}${c}</span></label>`).join("")}</div></fieldset>
        <fieldset class="f"><legend>사이즈</legend><div class="chips sizes">${C.SIZES.map(z => `<label><input type="radio" name="size" value="${z}"><span>${z}${it.up && C.BIG_SIZES.includes(z) ? ` +${C.won(it.up)}` : ""}</span></label>`).join("")}</div></fieldset>`
     : (typeof it.up === "number" ? `<fieldset class="f"><legend>${it.kind === "drink" ? "크기" : "양"}</legend><div class="chips"><label><input type="radio" name="up" value="" checked><span>기본</span></label><label><input type="radio" name="up" value="1"><span>${C.upLabel(it.kind)} +${C.won(it.up)}</span></label></div></fieldset>` : "");
   $("pMemo").value = ""; $("pMemo").placeholder = { drink: "예) 얼음 적게", meal: "예) 덜 맵게, 파 빼 주세요", shirt: "예) 긴 기장이 있으면 긴 것으로" }[it.kind];
@@ -425,7 +425,7 @@ $("pickForm").onsubmit = async e => {
   e.preventDefault();
   try {
     const cur = order.items && order.items[pick.slot];
-    if (pick.round !== info().round || !cur || cur.name !== pick.it.name || cur.price !== pick.it.price || (cur.up ?? "") !== (pick.it.up ?? "")) throw new Error("주문판이 바뀌었습니다. 닫고 다시 골라 주세요.");
+    if (pick.round !== info().round || !cur || cur.name !== pick.it.name || cur.price !== pick.it.price || String(cur.colors) !== String(pick.it.colors) || (cur.up ?? "") !== (pick.it.up ?? "")) throw new Error("주문판이 바뀌었습니다. 닫고 다시 골라 주세요.");
     const f = new FormData($("pickForm"));
     const ls = C.addLine(myLines(), C.makeLine(pick.slot, cur, { temp: pick.temp, up: !!f.get("up"), color: f.get("color"), size: f.get("size"), qty: pick.qty, memo: $("pMemo").value }));
     if (await save(() => putLines(ls), "주문했습니다.")) $("pickDlg").close();
@@ -474,13 +474,20 @@ function drawDraft() {
     <div class="two">${d.kind === "drink"
       ? `<label class="f"><span>온도</span><select class="field" data-k="temp">${[["both", "둘 다"], ["ice", "아이스만"], ["hot", "HOT만"], ["none", "없음"]].map(([v, t]) => `<option value="${v}" ${(d.temp || "none") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`
       : ""}
-      ${d.kind === "shirt" ? `<div class="f"><span>색 · 사이즈</span>5색 · S~3XL</div>` : `<label class="f"><span>그림</span><select class="field" data-k="art"><option value="">자동</option>${Object.entries(ARTS[d.kind]).map(([v, t]) => `<option value="${v}" ${d.art === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`}
+      ${d.kind === "shirt" ? "" : `<label class="f"><span>그림</span><select class="field" data-k="art"><option value="">자동</option>${Object.entries(ARTS[d.kind]).map(([v, t]) => `<option value="${v}" ${d.art === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`}
       <label class="f"><span>${C.upLabel(d.kind)} 추가금</span><input class="field" data-k="up" inputmode="numeric" maxlength="6" placeholder="없으면 비움" value="${esc(d.up)}"></label></div>
+    ${d.kind === "shirt" ? `<fieldset class="f"><legend>받을 색 (누르면 켜고 꺼집니다)</legend><div class="colors">${C.COLORS.map(c => `<label><input type="checkbox" data-color="${c}" ${C.colorsOf(d).includes(c) ? "checked" : ""}><span class="color">${art(d, "", c)}${c}</span></label>`).join("")}</div></fieldset>` : ""}
   </div>`).join("");
   $("oAdd").disabled = draft.length >= C.MAX_ITEMS;
   $("oAdd").textContent = draft.length >= C.MAX_ITEMS ? "품목은 10개까지" : "＋ 품목 추가";
 }
 $("oItems").addEventListener("input", e => {
+  if (e.target.dataset.color) {
+    const box = e.target.closest("[data-n]"), d = draft[+box.dataset.n];
+    const list = [...box.querySelectorAll("[data-color]:checked")].map(x => x.dataset.color);
+    if (!list.length) { e.target.checked = true; return toast("색은 하나 이상 있어야 합니다."); }
+    d.colors = list; box.querySelector("[data-pic]").innerHTML = preview(d); return;
+  }
   const k = e.target.dataset.k; if (!k) return;
   const n = +e.target.closest("[data-n]").dataset.n;
   if (k === "kind") { const { name, price, desc, slot } = draft[n]; draft[n] = { ...blank(e.target.value), name, price, desc, slot }; return drawDraft(); }
@@ -518,6 +525,7 @@ $("openForm").onsubmit = async e => {
       if (d.desc && d.desc.trim()) it.desc = d.desc.trim();
       if (up !== null) it.up = up;
       if (d.kind === "drink" && C.TEMPS[d.temp]) it.temp = d.temp;
+      if (d.kind === "shirt") it.colors = C.colorsOf(d);
       if (ARTS[d.kind][d.art]) it.art = d.art;
       if (edit) items[d.slot || C.SLOTS.find(s => !items[s] && !draft.some(x => x.slot === s))] = it;
       else items[C.SLOTS[n]] = it;
@@ -548,8 +556,8 @@ async function saveEdit(round, title, desc, items) {
       if (ordered(s)) throw new Error(`방금 '${a.name}' 주문이 들어왔습니다. 빼지 말고 품절로 바꿔 주세요.`);
       up["order/items/" + s] = null; changed.push(`-${a.name}`); continue;
     }
-    const diff = k => (a ? a[k] ?? "" : "") !== (b[k] ?? "");
-    const text = a && ["kind", "name", "price", "desc", "up", "temp"].some(diff);
+    const diff = k => String(a ? a[k] ?? "" : "") !== String(b[k] ?? "");      // 색 목록은 글자로 이어 비교
+    const text = a && ["kind", "name", "price", "desc", "up", "temp", "colors"].some(diff);
     if (a && !text && !diff("art")) continue;
     up["order/items/" + s] = { ...C.toDb(b), ...(a && a.sold ? { sold: true } : {}), ...(text ? { updatedAt: serverTimestamp() } : a && a.updatedAt ? { updatedAt: a.updatedAt } : {}) };
     changed.push(a ? b.name : `+${b.name}`);

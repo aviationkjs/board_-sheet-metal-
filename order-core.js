@@ -10,7 +10,11 @@ export const MAX_ITEMS = 10, MAX_LINES = 10, MAX_QTY = 20;
 export const SLOTS = Array.from({ length: MAX_ITEMS }, (_, i) => String(i + 1).padStart(2, "0"));
 export const KINDS = { drink: "음료", meal: "식사", shirt: "티셔츠" };
 /** 티셔츠 색과 사이즈. 주문 줄에는 opt 에 "검은색·L" 처럼 적습니다. */
-export const COLORS = ["검은색", "초록색", "갈색", "군청색", "흰색"];
+// 저장할 때 순서(자리)로 적으므로, 색을 늘릴 때는 맨 뒤에만 붙이고 순서를 바꾸지 마세요. (최대 20색)
+export const COLORS = ["검은색", "초록색", "갈색", "군청색", "흰색", "회색", "빨간색", "파란색", "하늘색", "노란색", "주황색", "분홍색", "보라색", "베이지색", "카키색"];
+export const BASE_COLORS = COLORS.slice(0, 5);
+/** 담당자가 이 품목에서 받기로 한 색 (따로 안 정했으면 기본 5색) */
+export const colorsOf = it => it.colors && it.colors.length ? it.colors : BASE_COLORS;
 export const SIZES = ["S", "M", "L", "XL", "2XL", "3XL"];
 export const BIG_SIZES = ["2XL", "3XL"];                       // 추가금이 붙는 사이즈
 export const TEMPS = { both: ["아이스", "HOT"], hot: ["HOT"], ice: ["아이스"] };
@@ -22,14 +26,21 @@ export const upLabel = kind => ({ drink: "큰 사이즈", meal: "곱빼기", shi
 /*
  * 저장할 때 티셔츠는 kind "meal" + art "tshirt" 로 적습니다.
  * Firebase 규칙이 kind 를 drink/meal 만 받으므로, 규칙을 다시 게시하지 않아도 되게 하려는 것입니다.
- * 화면에서는 아래 두 함수로 바꿔 kind "shirt" 로만 다룹니다.
+ * 받을 색은 art 뒤에 붙입니다: "tshirt" 는 기본 5색, "tshirt1c" 처럼 뒤에 글자가 있으면 고른 색(비트를 36진수로).
+ * 화면에서는 아래 두 함수로 바꿔 kind "shirt" + colors 로만 다룹니다.
  */
-export const toDb = it => it.kind === "shirt" ? { ...it, kind: "meal", art: "tshirt" } : it;
+const colorCode = list => COLORS.reduce((m, c, i) => list.includes(c) ? m + 2 ** i : m, 0).toString(36);
+export function toDb(it) {
+  if (it.kind !== "shirt") return it;
+  const { colors, ...rest } = it, code = colorCode(colorsOf(it));
+  return { ...rest, kind: "meal", art: "tshirt" + (code === colorCode(BASE_COLORS) ? "" : code) };
+}
 export function fromDb(order) {
   if (!order || !order.items) return order;
   const items = Object.fromEntries(Object.entries(order.items).map(([s, it]) => {
-    if (!it || it.art !== "tshirt") return [s, it];
-    const { art, ...rest } = it; return [s, { ...rest, kind: "shirt" }];
+    if (!it || !String(it.art || "").startsWith("tshirt")) return [s, it];
+    const { art, ...rest } = it, m = parseInt(art.slice(6), 36) || 0, picked = COLORS.filter((_, i) => Math.floor(m / 2 ** i) % 2);
+    return [s, { ...rest, kind: "shirt", colors: picked.length ? picked : BASE_COLORS }];
   }));
   return { ...order, items };
 }
@@ -55,7 +66,7 @@ export function makeLine(slot, item, pick) {
     line.temp = pick.temp;
   }
   if (item.kind === "shirt") {
-    if (!COLORS.includes(pick.color)) throw new Error("색을 골라 주세요.");
+    if (!colorsOf(item).includes(pick.color)) throw new Error("색을 골라 주세요.");
     if (!SIZES.includes(pick.size)) throw new Error("사이즈를 골라 주세요.");
     opts.push(pick.color, pick.size);
     if (BIG_SIZES.includes(pick.size)) line.price += item.up || 0;
@@ -76,7 +87,7 @@ export function lineState(l, item) {
   if (!item || item.sold) return "sold";
   if ((l.temp || "") && !(TEMPS[item.temp] || []).includes(l.temp)) return "repick";
   if (!l.temp && item.kind === "drink" && TEMPS[item.temp]) return "repick";
-  if (item.kind === "shirt") { const { color, size } = shirtOf(l); if (!COLORS.includes(color) || !SIZES.includes(size)) return "repick"; }
+  if (item.kind === "shirt") { const { color, size } = shirtOf(l); if (!colorsOf(item).includes(color)) return "sold"; if (!SIZES.includes(size)) return "repick"; }
   else if (l.opt && typeof item.up !== "number") return "repick";
   return l.name === item.name && l.price === priceNow(l, item) ? "ok" : "changed";
 }

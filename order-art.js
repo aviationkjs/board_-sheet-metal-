@@ -71,7 +71,10 @@ const MEAL = {
 /** 티셔츠: [몸판, 그늘, 바느질선] */
 const SHIRT = {
   "검은색": ["#25272B", "#111214", "#70757D"], "초록색": ["#2F8A50", "#216A3B", "#A5DDB8"], "갈색": ["#85552F", "#653E20", "#DDB48F"],
-  "군청색": ["#25407F", "#182C5C", "#93ABE3"], "흰색": ["#FFFFFF", "#E3E8ED", "#A3AFBA"]
+  "군청색": ["#25407F", "#182C5C", "#93ABE3"], "흰색": ["#FFFFFF", "#E3E8ED", "#A3AFBA"],
+  "회색": ["#9AA3AC", "#7B848D", "#E2E6EA"], "빨간색": ["#D5303A", "#A8202A", "#FFB9BD"], "파란색": ["#2D73E0", "#1F57B0", "#B5D0FF"],
+  "하늘색": ["#8CCBF2", "#67AEDA", "#3F84AE"], "노란색": ["#FAD53C", "#DDB61F", "#9A7B08"], "주황색": ["#F58A2A", "#D06D13", "#FFDDBE"],
+  "분홍색": ["#F7A5C0", "#E2819F", "#B34D6F"], "보라색": ["#7A4CB8", "#5C3592", "#D5BEF3"], "베이지색": ["#E8D7B8", "#CFBB97", "#957F58"], "카키색": ["#6F6F42", "#54542F", "#CFCFA3"]
 };
 function shirt(color) {
   const [c, dark, seam] = SHIRT[color] || SHIRT["검은색"];
@@ -85,7 +88,7 @@ function shirt(color) {
 
 /** temp: "아이스" | "HOT" | "" — 온도 구분이 없는 음료는 차가운 컵으로 그립니다 */
 export function art(item, temp, color) {
-  if (item.kind === "shirt") return svg(shirt(color));
+  if (item.kind === "shirt") return svg(shirt(color || (item.colors && item.colors[0])));
   const list = ARTS[item.kind] || ARTS.drink, k = list[item.art] ? item.art : guessArt(item.kind, item.name);
   const body = item.kind === "meal" ? MEAL[k] : k === "bottle" ? bottle(tint(k, item.name)) : temp === "HOT" ? hotCup(tint(k, item.name), k) : iceCup(tint(k, item.name), k);
   return svg(body);

@@ -13,7 +13,7 @@ import {
   orderByChild,
   equalTo
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-import { isOpen as orderOpen, timeText } from "./order-core.js?v=20261216c";
+import { isOpen as orderOpen, timeText } from "./order-core.js?v=20261216d";
 import { watchNewRequests } from "./matreq-notify.js?v=20261129";
 
 const whenDomReady = fn => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fn) : fn());
