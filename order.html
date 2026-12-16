@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="session-guard.js?v=20261130"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1F1F22" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="성능보드판">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<script src="pwa.js?v=20261124" defer></script>
+<title>단체 주문 - 성능보드판</title>
+<link rel="stylesheet" href="tokens.css?v=20261116">
+<link rel="stylesheet" href="header.css?v=20261205">
+<link rel="stylesheet" href="pages.css?v=20261116">
+<style>
+  [hidden] { display: none !important; }
+  .container { max-width: 720px; }
+  textarea { font-family: inherit; }
+  .btn, .field { min-height: 44px; }
+  .card { background: var(--color-background-surface); border-radius: var(--radius-container); box-shadow: var(--shadow-low); padding: var(--spacing-4); margin-bottom: var(--spacing-4); }
+  .net { background: var(--color-warning-muted); color: var(--color-text-warning); border-radius: var(--radius-element); padding: var(--spacing-3); margin-bottom: var(--spacing-3); }
+
+  /* 맨 위: 남은 시간과 내 주문 상태 */
+  .st-top { display: flex; align-items: center; gap: var(--spacing-2); flex-wrap: wrap; }
+  .st-left { font-size: var(--font-size-2xl); line-height: 32px; font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+  .st-title { font-size: var(--font-size-lg); line-height: 24px; font-weight: var(--font-weight-semibold); margin: var(--spacing-2) 0 0; overflow-wrap: anywhere; }
+  .st-desc { margin: var(--spacing-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-secondary); }
+  .st-sub { margin: var(--spacing-2) 0 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+  .row { display: flex; gap: var(--spacing-2); flex-wrap: wrap; margin-top: var(--spacing-3); }
+  .row .btn { flex: 1 0 auto; }
+
+  /* 내 주문 */
+  .line { display: flex; align-items: center; gap: var(--spacing-3); padding: var(--spacing-3) 0; border-top: 1px solid var(--color-border); }
+  .line .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .line small, .item small { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+  .qty { display: flex; align-items: center; gap: var(--spacing-1); }
+  .qty .btn { width: 44px; padding: 0; font-size: 20px; }
+  .qty b { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
+  .total { display: flex; justify-content: space-between; padding-top: var(--spacing-3); border-top: 1px solid var(--color-border-emphasized); font-weight: var(--font-weight-semibold); }
+
+  /* 품목 */
+  .item { display: flex; align-items: center; gap: var(--spacing-3); padding: var(--spacing-3) 0; border-top: 1px solid var(--color-border); }
+  .item:first-of-type { border-top: 0; }
+  .item .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .item .n { font-weight: var(--font-weight-semibold); }
+  .art { display: block; width: 100%; height: 100%; }
+  .pic { flex: none; width: 64px; height: 64px; padding: 4px; border-radius: var(--radius-element); background: #EAF1F7; }
+  .pic.s { width: 44px; height: 44px; }
+  .pick-head { display: flex; align-items: center; gap: var(--spacing-3); margin-bottom: var(--spacing-3); }
+  .pick-head h2 { margin: 0; }
+  .card h2 { margin-bottom: var(--spacing-1); }
+
+  /* 창 */
+  dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: var(--spacing-4); border: 0; border-radius: var(--radius-container); background: var(--color-background-popover); color: var(--color-text-primary); box-shadow: var(--shadow-high); overflow-y: auto; }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  .f { display: block; margin-bottom: var(--spacing-3); border: 0; padding: 0; min-width: 0; }
+  .f > span, .f > legend { display: block; padding: 0; margin-bottom: var(--spacing-1); font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+  .f .field { width: 100%; }
+  textarea.field { height: auto; padding: var(--spacing-2) var(--spacing-3); resize: vertical; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-2); }
+  .two > * { min-width: 0; }
+  .chips { display: flex; gap: var(--spacing-2); }
+  .chips label { flex: 1; position: relative; }
+  .chips input { position: absolute; opacity: 0; inset: 0; }
+  .chips span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--spacing-2); border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-element); text-align: center; }
+  .chips input:checked + span { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+  .chips input:focus-visible + span { box-shadow: 0 0 0 3px var(--color-accent-muted); }
+  .edit-item { border: 1px solid var(--color-border-emphasized); border-radius: var(--radius-element); padding: var(--spacing-3); margin-bottom: var(--spacing-3); }
+  .edit-head { display: flex; gap: var(--spacing-2); align-items: center; margin-bottom: var(--spacing-3); }
+  .edit-head .chips { flex: 1; }
+  .chk { display: flex; align-items: center; gap: var(--spacing-2); min-height: 44px; }
+  .chk input { width: 20px; height: 20px; flex: none; }
+  .warn { background: var(--color-error-muted); color: var(--color-text-error); border-radius: var(--radius-element); padding: var(--spacing-2) var(--spacing-3); margin-bottom: var(--spacing-3); }
+  .err { color: var(--color-text-error); min-height: 20px; margin: var(--spacing-2) 0 0; }
+  .acts { display: flex; gap: var(--spacing-2); margin-top: var(--spacing-3); }
+  .acts .btn { flex: 1; }
+  #repText { margin: var(--spacing-3) 0; padding: var(--spacing-3); background: var(--color-background-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-element); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  #repCopy { width: 100%; }
+  #report .hint { margin: var(--spacing-2) 0 0; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--color-text-primary); color: var(--color-background-body); padding: var(--spacing-3) var(--spacing-4); border-radius: var(--radius-element); z-index: 200; }
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" class="back-btn">← 보드</a>
+  <h1 class="page-title">단체 주문</h1>
+  <div class="header-side"><span class="user-chip" id="who"></span></div>
+</header>
+
+<main class="container">
+  <div class="net" id="net" hidden>연결이 끊겼습니다. 다시 연결되면 주문할 수 있습니다.</div>
+  <section class="card" id="status"><div class="loading">불러오는 중…</div></section>
+  <section class="card" id="manage" hidden></section>
+  <section class="card" id="report" hidden>
+    <h2>정리된 내역</h2>
+    <div class="chips" id="repTabs"><label><input type="radio" name="rep" value="item" checked><span>품목별</span></label><label><input type="radio" name="rep" value="people"><span>사람별</span></label></div>
+    <pre id="repText" tabindex="0"></pre>
+    <button class="btn btn-primary" data-act="copy" id="repCopy">글자 복사</button>
+    <p class="hint" id="repHint"></p>
+  </section>
+  <section class="card" id="mine" hidden></section>
+  <div id="items"></div>
+</main>
+
+<!-- 담기 -->
+<dialog id="pickDlg" aria-labelledby="pickTitle">
+  <form id="pickForm" novalidate>
+    <div class="pick-head"><div class="pic" id="pickPic"></div><h2 id="pickTitle"></h2></div>
+    <div id="pickOpts"></div>
+    <div class="f"><span>수량</span>
+      <div class="qty"><button type="button" class="btn" id="pMinus" aria-label="수량 줄이기">−</button><b id="pQty">1</b><button type="button" class="btn" id="pPlus" aria-label="수량 늘리기">＋</button></div>
+    </div>
+    <label class="f"><span>요청 사항 (선택)</span><input class="field" id="pMemo" maxlength="40" placeholder="예) 얼음 적게"></label>
+    <p class="err" id="pErr" role="alert"></p>
+    <div class="acts"><button type="button" class="btn" data-close>닫기</button><button class="btn btn-primary" id="pOk">주문하기</button></div>
+  </form>
+</dialog>
+
+<!-- 주문판 열기 -->
+<dialog id="openDlg" aria-labelledby="openTitle">
+  <form id="openForm" novalidate>
+    <h2 id="openTitle">새 주문판 열기</h2>
+    <div class="warn" id="oWarn" hidden></div>
+    <div class="f" id="oCopyBox" hidden><button type="button" class="btn" style="width:100%" data-act="copyAll" id="oCopy"></button></div>
+    <label class="f"><span>제목</span><input class="field" id="oTitle" maxlength="40" placeholder="예) 수요일 점심 주문"></label>
+    <label class="f"><span>안내 글 (선택)</span><textarea class="field" id="oDesc" rows="3" maxlength="300" placeholder="예) 12시에 휴게실에서 나눠 드립니다"></textarea></label>
+    <label class="f"><span>마감 시각</span><input class="field" type="datetime-local" id="oClose"></label>
+    <div id="oItems"></div>
+    <div class="row"><button type="button" class="btn" id="oAdd">＋ 품목 추가</button><button type="button" class="btn" id="oClear">품목 모두 비우기</button></div>
+    <label class="chk" id="oSureBox" hidden><input type="checkbox" id="oSure"> 지난 주문 내역이 지워지는 것을 확인했습니다</label>
+    <p class="err" id="oErr" role="alert"></p>
+    <div class="acts"><button type="button" class="btn" data-close>닫기</button><button class="btn btn-primary" id="oOk">주문 열기</button></div>
+  </form>
+</dialog>
+
+<!-- 마감 시각 바꾸기 -->
+<dialog id="timeDlg" aria-labelledby="timeTitle">
+  <form id="timeForm" novalidate>
+    <h2 id="timeTitle">마감 시각 바꾸기</h2>
+    <label class="f"><span>새 마감 시각</span><input class="field" type="datetime-local" id="tClose"></label>
+    <p class="err" id="tErr" role="alert"></p>
+    <div class="acts"><button type="button" class="btn" data-close>닫기</button><button class="btn btn-primary">저장</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { authReady } from "./auth-ready.js?v=20261130";
+import { getDatabase, ref, get, onValue, update, set, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import * as C from "./order-core.js?v=20261216";
+import { art, ARTS } from "./order-art.js?v=20261216";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
+  authDomain: "board-sheet-metal.firebaseapp.com",
+  databaseURL: "https://board-sheet-metal-default-rtdb.firebaseio.com",
+  projectId: "board-sheet-metal",
+  storageBucket: "board-sheet-metal.firebasestorage.app",
+  messagingSenderId: "300454183349",
+  appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
+};
+const app = initializeApp(firebaseConfig);
+await authReady(app);
+const db = getDatabase(app);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const username = localStorage.getItem("username");
+$("who").textContent = username;
+
+/* 권한: 주관리자(admin) 또는 사역표 담당자(users/{id}/dutyAdmin) — 사역표와 똑같이 확인 */
+let canManage = username === "admin";
+onValue(ref(db, `users/${username}/dutyAdmin`), s => { canManage = username === "admin" || s.val() === true; loadMembers(); render(); }, () => {});
+
+let members = [];
+let order = null, loaded = false, online = true, offset = 0, busy = false, wasOpen = null;
+const now = () => Date.now() + offset;                       // 서버 시각 기준 (휴대폰 시계가 틀려도 같은 때 마감)
+const info = () => order && order.info;
+const open = () => C.isOpen(info(), now());
+const myEntry = () => { const e = order && order.entries && order.entries[username]; return e && info() && e.round === info().round ? e : null; };
+
+onValue(ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
+onValue(ref(db, ".info/connected"), s => { online = s.val() === true; setTimeout(() => { $("net").hidden = online; render(); }, online ? 0 : 3000); });
+onValue(ref(db, "order"), s => { order = s.val(); loaded = true; render(); }, e => {
+  $("status").innerHTML = `<div class="empty">단체 주문은 아직 준비 중입니다.<br>관리자가 Firebase 규칙을 게시하면 열립니다.</div>`;
+  console.error(e);
+});
+
+/* 미응답 명단에 쓸 회원 아이디 — 담당자 화면에서만 한 번 읽음 */
+async function loadMembers() {
+  if (!canManage || members.length) return;
+  try { members = Object.keys((await get(ref(db, "users"))).val() || {}); render(); } catch (e) { console.error(e); }
+}
+loadMembers();
+const repKind = () => document.querySelector("#repTabs input:checked").value;
+const repText = kind => kind === "people" ? C.peopleText(order, members, now()) : C.itemText(order, now());
+function renderReport() {
+  const i = info(), any = i && C.summary(order.entries, i.round).people > 0;
+  $("report").hidden = !(canManage && any);
+  if ($("report").hidden) return;
+  const t = repText(repKind());
+  if ($("repText").textContent !== t) $("repText").textContent = t;     // 같은 글이면 그대로 둬 선택 영역이 풀리지 않게
+  $("repHint").textContent = repKind() === "people" ? "이름이 들어 있습니다. 팀 밖으로 보낼 때는 품목별을 쓰세요." : "이름 없이 수량만 있어 업체에 그대로 보낼 수 있습니다.";
+}
+$("repTabs").addEventListener("change", renderReport);
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* 아래 방법으로 다시 */ }
+  const a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0";
+  (document.querySelector("dialog[open]") || document.body).append(a); a.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* 실패 안내는 부른 쪽에서 */ }
+  a.remove(); return ok;
+}
+
+let toastT;
+function toast(m) { $("toast").textContent = m; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 2600); }
+const why = e => /permission/i.test(String((e && (e.code || e.message)) || e))
+  ? (info() && !open() ? "마감되어 저장되지 않았습니다." : "저장이 거부됐습니다. 화면을 새로 연 뒤 다시 해 주세요.")
+  : (e && e.message) || "저장하지 못했습니다.";
+async function recordLog(action, details) {
+  try { await update(ref(db, "logs/" + (Date.now() + Math.floor(Math.random() * 100000))), { user: username, action, details: details || null, timestamp: Date.now() }); }
+  catch (e) { console.error("로그 기록 오류:", e); }
+}
+/** 저장은 한 번에 하나씩 (두 번 눌러 겹치는 것을 막음) */
+async function save(fn, done) {
+  if (busy) return false;
+  if (!online) { toast("연결이 끊겨 있습니다."); return false; }
+  busy = true; render();
+  try { await fn(); if (done) toast(done); return true; }
+  catch (e) { console.error(e); toast(why(e)); return false; }
+  finally { busy = false; render(); }
+}
+
+/* ---------- 화면 ---------- */
+function render() {
+  if (!loaded) return;
+  const i = info(), on = open(), off = busy || !online ? "disabled" : "";
+  wasOpen = on;
+  if (!i) {
+    $("status").innerHTML = `<div class="empty">아직 열린 주문이 없습니다.</div>`;
+    $("mine").hidden = true; $("items").innerHTML = "";
+  } else {
+    const me = myEntry(), sum = C.summary(order.entries, i.round), ls = C.linesOf(me);
+    const st = ls.length ? ["badge-success", "주문함"] : me && me.state === "skip" ? ["", "이번엔 안 함"] : on ? ["badge-warning", "아직 주문 안 함"] : ["", "주문 안 함"];
+    $("status").innerHTML = `
+      <div class="st-top"><span class="st-left" id="left">${C.leftText(i.closeAt - now())}</span><span class="badge ${st[0]}">${st[1]}</span></div>
+      <p class="st-title">${esc(i.title)}</p>
+      ${i.desc ? `<p class="st-desc">${esc(i.desc)}</p>` : ""}
+      <p class="st-sub">마감 ${C.timeText(i.closeAt, now())} · 주문 ${sum.people}명 · 안 함 ${sum.skip}명 · 담당 ${esc(i.by)}</p>`;
+
+    $("mine").hidden = false;
+    $("mine").innerHTML = `<h2>내 주문</h2>` + (ls.length
+      ? ls.map(([k, l]) => `<div class="line"><div class="pic s">${art({ ...((order.items || {})[l.item] || { kind: "drink" }), name: l.name }, l.temp)}</div><div class="t">${esc((l.temp ? l.temp + " " : "") + l.name)}<br><small>${esc([l.opt, l.memo, C.won(l.price)].filter(Boolean).join(" · "))}</small></div>
+          ${on ? `<div class="qty"><button class="btn" data-dec="${k}" ${off} aria-label="${esc(l.name)} 하나 빼기">−</button><b>${l.qty}</b><button class="btn" data-inc="${k}" ${off} aria-label="${esc(l.name)} 하나 더">＋</button></div>` : `<b>${l.qty}개</b>`}</div>`).join("")
+        + `<div class="total"><span>합계</span><span>${C.won(C.entryTotal(me))}</span></div>`
+        + (on ? `<div class="row"><button class="btn btn-danger" data-act="cancel" ${off}>내 주문 모두 취소</button></div>` : "")
+      : me && me.state === "skip"
+        ? `<p class="hint">이번엔 안 하는 것으로 표시했습니다.${on ? " 메뉴를 담으면 주문으로 바뀝니다." : ""}</p>` + (on ? `<button class="btn" data-act="unskip" ${off}>표시 취소</button>` : "")
+        : on ? `<p class="hint">아래에서 메뉴를 고르면 바로 주문됩니다.</p><button class="btn" data-act="skip" ${off}>이번엔 안 해요</button>`
+             : `<p class="hint">주문한 내용이 없습니다.</p>`);
+
+    $("items").innerHTML = C.GROUPS.map(([g, label]) => {
+      const list = C.SLOTS.map(s => [s, (order.items || {})[s]]).filter(([, it]) => it && C.groupsOf(it).includes(g));
+      return list.length ? `<section class="card"><h2>${label}</h2>${list.map(([s, it]) => {
+        const temp = g === "meal" ? "" : g, n = sum.qty[C.qtyKey(s, temp)];
+        const op = [typeof it.up === "number" ? `${C.upLabel(it.kind)} +${C.won(it.up)}` : "", n ? `현재\u00a0${n}개` : ""].filter(Boolean).join(" · ");
+        return `<div class="item"><div class="pic">${art(it, temp)}</div><div class="t"><span class="n">${esc(it.name)}</span> ${C.won(it.price)}${it.desc ? `<br>${esc(it.desc)}` : ""}${op ? `<br><small>${esc(op)}</small>` : ""}</div>
+          ${on ? `<button class="btn btn-primary" data-pick="${s}" data-temp="${temp}" ${off} aria-label="${esc((temp ? temp + " " : "") + it.name)} 담기">담기</button>` : ""}</div>`;
+      }).join("")}</section>` : "";
+    }).join("");
+  }
+  renderReport();
+  $("manage").hidden = !canManage;
+  if (canManage) $("manage").innerHTML = `<h2>담당자</h2><div class="row">${
+    on ? `<button class="btn" data-act="time" ${off}>마감 시각 바꾸기</button><button class="btn btn-danger" data-act="close" ${off}>지금 마감</button>`
+       : `${i ? `<button class="btn" data-act="time" ${off}>마감 연장</button>` : ""}<button class="btn btn-primary" data-act="open" ${off}>새 주문판 열기</button>`}</div>`;
+}
+setInterval(() => {
+  if (!info()) return;
+  if (open() !== wasOpen) { render(); if (!open() && $("pickDlg").open) { $("pickDlg").close(); toast("주문이 마감됐습니다."); } return; }
+  const l = $("left"); if (l) l.textContent = C.leftText(info().closeAt - now());
+}, 1000);
+
+/* ---------- 주문 ---------- */
+const myRef = () => ref(db, `order/entries/${username}`);
+const putLines = lines => {
+  const left = Object.fromEntries(Object.entries(lines).filter(([, l]) => l));
+  return Object.keys(left).length
+    ? set(myRef(), { round: info().round, state: "order", lines: left, updatedAt: serverTimestamp(), by: username })
+    : remove(myRef());
+};
+const myLines = () => Object.fromEntries(C.linesOf(myEntry()));
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.hasAttribute("data-close")) return b.closest("dialog").close();
+  if (b.dataset.pick) return openPick(b.dataset.pick, b.dataset.temp);
+  const step = b.dataset.inc !== undefined ? 1 : b.dataset.dec !== undefined ? -1 : 0;
+  if (step) {
+    const k = b.dataset.inc ?? b.dataset.dec, ls = myLines(); if (!ls[k]) return;
+    const q = ls[k].qty + step;
+    if (q > C.MAX_QTY) return toast(`한 메뉴는 ${C.MAX_QTY}개까지 담을 수 있습니다.`);
+    ls[k] = q > 0 ? { ...ls[k], qty: q } : null;
+    return save(() => putLines(ls));
+  }
+  const a = b.dataset.act;
+  if (a === "cancel" && confirm("내 주문을 모두 취소할까요?")) save(() => remove(myRef()), "주문을 취소했습니다.");
+  if (a === "skip") save(() => set(myRef(), { round: info().round, state: "skip", updatedAt: serverTimestamp(), by: username }));
+  if (a === "unskip") save(() => remove(myRef()));
+  if (!canManage) return;
+  if (a === "copy" || a === "copyAll") {
+    const ok = await copyText(a === "copy" ? repText(repKind()) : repText("item") + "\n\n" + repText("people"));
+    if (a === "copyAll") $("oCopy").textContent = ok ? "복사했습니다" : "복사 실패. 닫고 글자를 길게 눌러 복사해 주세요";
+    else toast(ok ? "복사했습니다. 카카오톡이나 메모에 붙여 넣으세요." : "복사가 막혀 있습니다. 글자를 길게 눌러 복사해 주세요.");
+    return;
+  }
+  if (a === "open") openNew();
+  if (a === "time") { $("tClose").value = C.toLocalInput(open() ? info().closeAt : roundUp(now() + 30 * 60000)); $("tErr").textContent = ""; $("timeDlg").showModal(); }
+  if (a === "close" && confirm("지금 바로 마감할까요? 팀원은 더 이상 주문하거나 고칠 수 없습니다.")) {
+    const r = info().round;
+    if (await save(() => update(ref(db, "order/info"), { closeAt: serverTimestamp() }), "마감했습니다.")) recordLog("ORDER_CLOSE", { round: r });
+  }
+});
+
+let pick = null;
+function openPick(slot, temp) {
+  const it = order.items && order.items[slot]; if (!it || !open()) return;
+  pick = { slot, it, temp, qty: 1, round: info().round };
+  $("pickPic").innerHTML = art(it, temp);
+  $("pickTitle").textContent = `${temp ? temp + " " : ""}${it.name} ${C.won(it.price)}`;
+  $("pickOpts").innerHTML =
+    (typeof it.up === "number" ? `<fieldset class="f"><legend>${it.kind === "drink" ? "크기" : "양"}</legend><div class="chips"><label><input type="radio" name="up" value="" checked><span>기본</span></label><label><input type="radio" name="up" value="1"><span>${C.upLabel(it.kind)} +${C.won(it.up)}</span></label></div></fieldset>` : "");
+  $("pMemo").value = ""; $("pMemo").placeholder = it.kind === "drink" ? "예) 얼음 적게" : "예) 덜 맵게, 파 빼 주세요";
+  $("pErr").textContent = ""; drawQty(); $("pickDlg").showModal();
+}
+function drawQty() {
+  $("pQty").textContent = pick.qty;
+  const up = new FormData($("pickForm")).get("up");
+  $("pOk").textContent = `${C.won((pick.it.price + (up ? pick.it.up : 0)) * pick.qty)} 주문하기`;
+}
+$("pickForm").addEventListener("change", () => { $("pErr").textContent = ""; drawQty(); });
+$("pMinus").onclick = () => { if (pick.qty > 1) pick.qty--; drawQty(); };
+$("pPlus").onclick = () => { if (pick.qty < C.MAX_QTY) pick.qty++; drawQty(); };
+$("pickForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const cur = order.items && order.items[pick.slot];
+    if (pick.round !== info().round || !cur || cur.name !== pick.it.name || cur.price !== pick.it.price) throw new Error("주문판이 바뀌었습니다. 닫고 다시 골라 주세요.");
+    const f = new FormData($("pickForm"));
+    const ls = C.addLine(myLines(), C.makeLine(pick.slot, cur, { temp: pick.temp, up: !!f.get("up"), qty: pick.qty, memo: $("pMemo").value }));
+    if (await save(() => putLines(ls), "주문했습니다.")) $("pickDlg").close();
+  } catch (err) { $("pErr").textContent = err.message; }
+};
+
+/* ---------- 담당자: 주문판 열기 ---------- */
+const roundUp = ts => Math.ceil(ts / 600000) * 600000;       // 10분 단위
+let draft = [];
+const blank = kind => kind === "meal" ? { kind, name: "", price: "", desc: "", art: "", up: "" } : { kind: "drink", name: "", price: "", desc: "", art: "", temp: "both", up: "" };
+function openNew() {
+  const i = info();
+  draft = C.SLOTS.filter(s => order && order.items && order.items[s]).map(s => ({ ...order.items[s], up: order.items[s].up ?? "" }));
+  if (!draft.length) draft = [blank("drink")];
+  $("oTitle").value = i ? i.title : ""; $("oDesc").value = i ? i.desc || "" : "";
+  $("oClose").value = C.toLocalInput(roundUp(now() + 60 * 60000));
+  const n = i ? C.summary(order.entries, i.round).people : 0;
+  $("oWarn").hidden = $("oSureBox").hidden = $("oCopyBox").hidden = !n; $("oCopy").textContent = "지난 내역 글자로 복사"; $("oSure").checked = false;
+  $("oWarn").textContent = `새 주문을 열면 지난 주문 ${n}명분이 지워지고 되돌릴 수 없습니다.`;
+  $("oErr").textContent = ""; drawDraft(); $("openDlg").showModal();
+}
+const preview = d => art(d, d.temp === "hot" ? "HOT" : "아이스");
+function drawDraft() {
+  $("oItems").innerHTML = draft.map((d, n) => `<div class="edit-item" data-n="${n}">
+    <div class="edit-head"><div class="pic s" data-pic>${preview(d)}</div><div class="chips">${Object.entries(C.KINDS).map(([k, v]) => `<label><input type="radio" name="kind${n}" data-k="kind" value="${k}" ${d.kind === k ? "checked" : ""}><span>${v}</span></label>`).join("")}</div>
+      <button type="button" class="btn btn-danger" data-del="${n}" aria-label="${n + 1}번 품목 빼기">빼기</button></div>
+    <div class="two"><label class="f"><span>이름</span><input class="field" data-k="name" maxlength="30" value="${esc(d.name)}"></label>
+      <label class="f"><span>가격(원)</span><input class="field" data-k="price" inputmode="numeric" maxlength="7" value="${esc(d.price)}"></label></div>
+    <label class="f"><span>설명 (선택)</span><input class="field" data-k="desc" maxlength="80" value="${esc(d.desc)}"></label>
+    <div class="two">${d.kind === "drink"
+      ? `<label class="f"><span>온도</span><select class="field" data-k="temp">${[["both", "아이스 · HOT"], ["ice", "아이스만"], ["hot", "HOT만"], ["none", "구분 없음"]].map(([v, t]) => `<option value="${v}" ${(d.temp || "none") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`
+      : ""}
+      <label class="f"><span>그림</span><select class="field" data-k="art"><option value="">이름 보고 자동</option>${Object.entries(ARTS[d.kind]).map(([v, t]) => `<option value="${v}" ${d.art === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="f"><span>${C.upLabel(d.kind)} 추가금</span><input class="field" data-k="up" inputmode="numeric" maxlength="6" placeholder="없으면 비움" value="${esc(d.up)}"></label></div>
+  </div>`).join("");
+  $("oAdd").disabled = draft.length >= C.MAX_ITEMS;
+  $("oAdd").textContent = draft.length >= C.MAX_ITEMS ? "품목은 10개까지" : "＋ 품목 추가";
+}
+$("oItems").addEventListener("input", e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const n = +e.target.closest("[data-n]").dataset.n;
+  if (k === "kind") { const { name, price, desc } = draft[n]; draft[n] = { ...blank(e.target.value), name, price, desc }; return drawDraft(); }
+  draft[n][k] = e.target.value;
+  if (k === "name" || k === "art" || k === "temp") e.target.closest("[data-n]").querySelector("[data-pic]").innerHTML = preview(draft[n]);
+});
+$("oItems").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) { draft.splice(+b.dataset.del, 1); drawDraft(); } });
+$("oAdd").onclick = () => { draft.push(blank(draft.length ? draft[draft.length - 1].kind : "drink")); drawDraft(); };
+$("oClear").onclick = () => { if (confirm("품목을 모두 비우고 새로 적을까요?")) { draft = [blank("drink")]; drawDraft(); } };
+
+const money = (v, what, empty) => {
+  const s = String(v ?? "").replace(/[,\s원]/g, "");
+  if (!s && empty) return null;
+  if (!/^\d{1,6}$/.test(s)) throw new Error(`${what}은 숫자로 넣어 주세요. (최대 999,999원)`);
+  return Number(s);
+};
+function closeTime(v) {
+  const t = new Date(v).getTime();
+  if (!t) throw new Error("마감 시각을 넣어 주세요.");
+  if (t <= now() + 60000) throw new Error("마감 시각은 지금보다 뒤로 정해 주세요.");
+  if (t > now() + 14 * 864e5) throw new Error("마감은 2주 안으로 정해 주세요.");
+  return t;
+}
+$("openForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const title = $("oTitle").value.trim(); if (!title) throw new Error("제목을 넣어 주세요.");
+    const closeAt = closeTime($("oClose").value);
+    const rows = draft.filter(d => d.name.trim() || String(d.price).trim());
+    if (!rows.length) throw new Error("품목을 하나 이상 넣어 주세요.");
+    const items = {};
+    rows.forEach((d, n) => {
+      const name = d.name.trim(); if (!name) throw new Error(`${n + 1}번 품목의 이름을 넣어 주세요.`);
+      const it = { kind: d.kind, name, price: money(d.price, `'${name}' 가격`) }, up = money(d.up, `'${name}' 추가금`, true);
+      if (d.desc && d.desc.trim()) it.desc = d.desc.trim();
+      if (up !== null) it.up = up;
+      if (d.kind === "drink" && C.TEMPS[d.temp]) it.temp = d.temp;
+      if (ARTS[d.kind][d.art]) it.art = d.art;
+      items[C.SLOTS[n]] = it;
+    });
+    if (!$("oSureBox").hidden && !$("oSure").checked) throw new Error("지난 주문 내역이 지워지는 것을 확인해 주세요.");
+    if (open()) throw new Error("진행 중인 주문이 있습니다. 먼저 마감해 주세요.");
+    const round = ((info() && info().round) || 0) + 1, desc = $("oDesc").value.trim();
+    // 지우기와 새로 쓰기를 한 번에: 중간에 끊겨도 반만 바뀌지 않음
+    const ok = await save(() => update(ref(db), {
+      "order/info": { round, title, desc: desc || null, by: username, openedAt: serverTimestamp(), closeAt },
+      "order/items": items, "order/entries": null, "order/checks": null
+    }), "주문판을 열었습니다.");
+    if (ok) { $("openDlg").close(); recordLog("ORDER_OPEN", { round, title, items: rows.length }); }
+    else $("oErr").textContent = "열지 못했습니다. 다른 사람이 먼저 열었는지, Firebase 규칙이 게시됐는지 확인해 주세요.";
+  } catch (err) { $("oErr").textContent = err.message; }
+};
+$("timeForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const closeAt = closeTime($("tClose").value), r = info().round;
+    if (await save(() => update(ref(db, "order/info"), { closeAt }), "마감 시각을 바꿨습니다.")) { $("timeDlg").close(); recordLog("ORDER_EXTEND", { round: r, closeAt: new Date(closeAt).toLocaleString("ko-KR") }); }
+  } catch (err) { $("tErr").textContent = err.message; }
+};
+</script>
+</body>
+</html>
