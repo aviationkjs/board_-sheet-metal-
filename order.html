@@ -99,6 +99,7 @@
 
 <main class="container">
   <div class="net" id="net" hidden>연결이 끊겼습니다. 다시 연결되면 주문할 수 있습니다.</div>
+  <div class="net" id="demo" hidden><b>체험 화면입니다. 실제 주문이 아닙니다.</b><br>이 휴대폰에만 저장되고 다른 사람에게는 보이지 않습니다. Firebase 규칙을 게시하면 실제 주문으로 바뀝니다.</div>
   <section class="card" id="status"><div class="loading">불러오는 중…</div></section>
   <section class="card" id="manage" hidden></section>
   <section class="card" id="report" hidden>
@@ -159,8 +160,9 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { authReady } from "./auth-ready.js?v=20261130";
-import { getDatabase, ref, get, onValue, update, set, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, get, onValue, update as fbUpdate, set as fbSet, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import * as C from "./order-core.js?v=20261216b";
+import * as Demo from "./order-demo.js?v=20261216";
 import { art, ARTS } from "./order-art.js?v=20261216";
 
 const firebaseConfig = {
@@ -194,24 +196,44 @@ const myEntry = () => { const e = order && order.entries && order.entries[userna
 
 onValue(ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
 onValue(ref(db, ".info/connected"), s => { online = s.val() === true; setTimeout(() => { $("net").hidden = online; render(); }, online ? 0 : 3000); });
-/* 규칙을 게시하기 전에는 읽기가 거부됩니다. 화면은 그대로 보여 주고, 게시되면 저절로 이어지도록 30초마다 다시 시도 */
-let denied = false;
+/* 저장: 실제 주문은 Firebase 에, 체험 화면은 이 휴대폰에만 */
+let demo = false;
+async function update(path, patch) {
+  if (!demo) return fbUpdate(path ? ref(db, path) : ref(db), patch);
+  order = Demo.apply(order, path, patch, now()); Demo.store(order);
+}
+const set = (path, v) => {
+  if (!demo) return fbSet(ref(db, path), v);
+  const k = path.split("/"), last = k.pop(); return update(k.join("/"), { [last]: v });
+};
+const remove = path => set(path, null);
+
+/* 규칙을 게시하기 전에는 읽기가 거부됩니다. 그동안 체험 주문판을 보여 주고, 30초마다 다시 시도해 게시되면 실제 주문으로 바꿉니다. */
 (function watchOrder() {
-  onValue(ref(db, "order"), s => { order = s.val(); loaded = true; denied = false; render(); }, e => {
-    console.warn("[order] 읽기 거부:", e && (e.code || e.message));
-    order = null; loaded = true; denied = true; render();
+  onValue(ref(db, "order"), s => {
+    if (demo) {
+      demo = false; Demo.clear(); members = []; loadMembers();
+      for (const id of ["pickDlg", "timeDlg", "openDlg"]) $(id).close();
+      toast("이제 실제 주문입니다. 체험 주문은 지웠습니다.");
+    }
+    order = s.val(); loaded = true; render();
+  }, e => {
+    if (!demo) {
+      console.warn("[order] 읽기 거부, 체험 화면으로 엽니다:", e && (e.code || e.message));
+      demo = true; order = Demo.load(now()); members = [...Demo.NAMES, username]; loaded = true; render();
+    }
     setTimeout(watchOrder, 30000);
   });
 })();
 
 /* 미응답 명단에 쓸 회원 아이디 — 담당자 화면에서만 한 번 읽음 */
 async function loadMembers() {
-  if (!canManage || members.length) return;
-  try { members = Object.keys((await get(ref(db, "users"))).val() || {}); render(); } catch (e) { console.error(e); }
+  if (!canManage || demo || members.length) return;
+  try { const ids = Object.keys((await get(ref(db, "users"))).val() || {}); if (!demo) { members = ids; render(); } } catch (e) { console.error(e); }
 }
 loadMembers();
 const repKind = () => document.querySelector("#repTabs input:checked").value;
-const repText = kind => kind === "people" ? C.peopleText(order, members, now()) : C.itemText(order, now());
+const repText = kind => (demo ? "(체험) " : "") + (kind === "people" ? C.peopleText(order, members, now()) : C.itemText(order, now()));
 function renderReport() {
   const i = info(), any = i && Object.values(order.entries || {}).some(e => e && e.round === i.round && C.linesOf(e).length);
   $("report").hidden = !(canManage && any);
@@ -232,18 +254,19 @@ async function copyText(t) {
 let toastT;
 function toast(m) { $("toast").textContent = m; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 2600); }
 const why = e => /permission/i.test(String((e && (e.code || e.message)) || e))
-  ? denied ? "Firebase 규칙을 게시하기 전이라 저장되지 않았습니다." : (info() && !open() ? "마감되어 저장되지 않았습니다." : "저장이 거부됐습니다. 화면을 새로 연 뒤 다시 해 주세요.")
+  ? (info() && !open() ? "마감되어 저장되지 않았습니다." : "저장이 거부됐습니다. 화면을 새로 연 뒤 다시 해 주세요.")
   : (e && e.message) || "저장하지 못했습니다.";
 async function recordLog(action, details) {
-  try { await update(ref(db, "logs/" + (Date.now() + Math.floor(Math.random() * 100000))), { user: username, action, details: details || null, timestamp: Date.now() }); }
+  if (demo) return;                                             // 체험은 기록을 남기지 않음
+  try { await fbUpdate(ref(db, "logs/" + (Date.now() + Math.floor(Math.random() * 100000))), { user: username, action, details: details || null, timestamp: Date.now() }); }
   catch (e) { console.error("로그 기록 오류:", e); }
 }
 /** 저장은 한 번에 하나씩 (두 번 눌러 겹치는 것을 막음) */
 async function save(fn, done) {
   if (busy) return false;
-  if (!online) { toast("연결이 끊겨 있습니다."); return false; }
+  if (!online && !demo) { toast("연결이 끊겨 있습니다."); return false; }
   busy = true; render();
-  try { await fn(); if (done) toast(done); return true; }
+  try { await fn(); if (done) toast((demo ? "(체험) " : "") + done); return true; }
   catch (e) { console.error(e); toast(why(e)); return false; }
   finally { busy = false; render(); }
 }
@@ -259,11 +282,12 @@ function lineNote(s, k, l, it, on, off) {
   return `<div class="note">바뀐 내용: ${l.name !== it.name ? esc(it.name) + " " : ""}${C.won(np)}</div>${on ? `<div class="line-acts"><button class="btn btn-sm btn-primary" data-accept="${k}" ${off}>새 내용으로 주문</button>${drop}</div>` : ""}`;
 }
 function render() {
+  $("demo").hidden = !demo;
   if (!loaded) return;
-  const i = info(), on = open(), off = busy || !online ? "disabled" : "";
+  const i = info(), on = open(), off = busy || (!online && !demo) ? "disabled" : "";
   wasOpen = on;
   if (!i) {
-    $("status").innerHTML = `<div class="empty">아직 열린 주문이 없습니다.${denied ? "<br>Firebase 규칙을 게시하기 전이라 저장은 되지 않습니다." : ""}</div>`;
+    $("status").innerHTML = `<div class="empty">아직 열린 주문이 없습니다.</div>`;
     $("mine").hidden = true; $("items").innerHTML = "";
   } else {
     const me = myEntry(), sum = C.summary(order.entries, i.round, order.items), ls = C.linesOf(me);
@@ -310,7 +334,7 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- 주문 ---------- */
-const myRef = () => ref(db, `order/entries/${username}`);
+const myRef = () => `order/entries/${username}`;
 const putLines = lines => {
   const left = Object.fromEntries(Object.entries(lines).filter(([, l]) => l));
   return Object.keys(left).length
@@ -331,7 +355,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.sold && canManage) {
     const slot = b.dataset.sold, it = order.items[slot], to = !it.sold, r = info().round;
     if (to && !confirm(`'${it.name}'을(를) 품절로 바꿀까요? 이미 주문한 사람의 합계에서도 빠집니다.`)) return;
-    if (await save(() => set(ref(db, `order/items/${slot}/sold`), to || null), to ? "품절로 바꿨습니다." : "다시 주문받습니다.")) recordLog("ORDER_SOLD", { round: r, item: it.name, sold: to });
+    if (await save(() => set(`order/items/${slot}/sold`, to || null), to ? "품절로 바꿨습니다." : "다시 주문받습니다.")) recordLog("ORDER_SOLD", { round: r, item: it.name, sold: to });
     return;
   }
   const step = b.dataset.inc !== undefined ? 1 : b.dataset.dec !== undefined ? -1 : 0;
@@ -358,7 +382,7 @@ document.addEventListener("click", async e => {
   if (a === "time") { $("tClose").value = C.toLocalInput(open() ? info().closeAt : roundUp(now() + 30 * 60000)); $("tErr").textContent = ""; $("timeDlg").showModal(); }
   if (a === "close" && confirm("지금 바로 마감할까요? 팀원은 더 이상 주문하거나 고칠 수 없습니다.")) {
     const r = info().round;
-    if (await save(() => update(ref(db, "order/info"), { closeAt: serverTimestamp() }), "마감했습니다.")) recordLog("ORDER_CLOSE", { round: r });
+    if (await save(() => update("order/info", { closeAt: serverTimestamp() }), "마감했습니다.")) recordLog("ORDER_CLOSE", { round: r });
   }
 });
 
@@ -487,12 +511,12 @@ $("openForm").onsubmit = async e => {
     if (open()) throw new Error("진행 중인 주문이 있습니다. 먼저 마감해 주세요.");
     const round = ((info() && info().round) || 0) + 1, desc = $("oDesc").value.trim();
     // 지우기와 새로 쓰기를 한 번에: 중간에 끊겨도 반만 바뀌지 않음
-    const ok = await save(() => update(ref(db), {
+    const ok = await save(() => update("", {
       "order/info": { round, title, desc: desc || null, by: username, openedAt: serverTimestamp(), closeAt },
       "order/items": items, "order/entries": null, "order/checks": null
     }), "주문판을 열었습니다.");
     if (ok) { $("openDlg").close(); recordLog("ORDER_OPEN", { round, title, items: rows.length }); }
-    else $("oErr").textContent = denied ? "Firebase 규칙을 게시하기 전이라 열지 못했습니다." : "열지 못했습니다. 다른 사람이 먼저 열었는지, Firebase 규칙이 게시됐는지 확인해 주세요.";
+    else $("oErr").textContent = "열지 못했습니다. 다른 사람이 먼저 열었는지, Firebase 규칙이 게시됐는지 확인해 주세요.";
   } catch (err) { $("oErr").textContent = err.message; }
 };
 /** 바뀐 품목만 저장합니다. 이름·가격·설명·옵션이 바뀐 품목에는 '변경됨' 시각을 남깁니다. */
@@ -515,14 +539,14 @@ async function saveEdit(round, title, desc, items) {
     changed.push(a ? b.name : `+${b.name}`);
   }
   if (!Object.keys(up).length) { $("openDlg").close(); return toast("바뀐 내용이 없습니다."); }
-  if (await save(() => update(ref(db), up), "고친 내용을 저장했습니다.")) { $("openDlg").close(); recordLog("ORDER_EDIT", { round, items: changed.join(", ") }); }
+  if (await save(() => update("", up), "고친 내용을 저장했습니다.")) { $("openDlg").close(); recordLog("ORDER_EDIT", { round, items: changed.join(", ") }); }
   else $("oErr").textContent = "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
 }
 $("timeForm").onsubmit = async e => {
   e.preventDefault();
   try {
     const closeAt = closeTime($("tClose").value), r = info().round;
-    if (await save(() => update(ref(db, "order/info"), { closeAt }), "마감 시각을 바꿨습니다.")) { $("timeDlg").close(); recordLog("ORDER_EXTEND", { round: r, closeAt: new Date(closeAt).toLocaleString("ko-KR") }); }
+    if (await save(() => update("order/info", { closeAt }), "마감 시각을 바꿨습니다.")) { $("timeDlg").close(); recordLog("ORDER_EXTEND", { round: r, closeAt: new Date(closeAt).toLocaleString("ko-KR") }); }
   } catch (err) { $("tErr").textContent = err.message; }
 };
 </script>
