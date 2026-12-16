@@ -194,10 +194,15 @@ const myEntry = () => { const e = order && order.entries && order.entries[userna
 
 onValue(ref(db, ".info/serverTimeOffset"), s => { offset = s.val() || 0; });
 onValue(ref(db, ".info/connected"), s => { online = s.val() === true; setTimeout(() => { $("net").hidden = online; render(); }, online ? 0 : 3000); });
-onValue(ref(db, "order"), s => { order = s.val(); loaded = true; render(); }, e => {
-  $("status").innerHTML = `<div class="empty">단체 주문은 아직 준비 중입니다.<br>관리자가 Firebase 규칙을 게시하면 열립니다.</div>`;
-  console.error(e);
-});
+/* 규칙을 게시하기 전에는 읽기가 거부됩니다. 화면은 그대로 보여 주고, 게시되면 저절로 이어지도록 30초마다 다시 시도 */
+let denied = false;
+(function watchOrder() {
+  onValue(ref(db, "order"), s => { order = s.val(); loaded = true; denied = false; render(); }, e => {
+    console.warn("[order] 읽기 거부:", e && (e.code || e.message));
+    order = null; loaded = true; denied = true; render();
+    setTimeout(watchOrder, 30000);
+  });
+})();
 
 /* 미응답 명단에 쓸 회원 아이디 — 담당자 화면에서만 한 번 읽음 */
 async function loadMembers() {
@@ -227,7 +232,7 @@ async function copyText(t) {
 let toastT;
 function toast(m) { $("toast").textContent = m; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 2600); }
 const why = e => /permission/i.test(String((e && (e.code || e.message)) || e))
-  ? (info() && !open() ? "마감되어 저장되지 않았습니다." : "저장이 거부됐습니다. 화면을 새로 연 뒤 다시 해 주세요.")
+  ? denied ? "Firebase 규칙을 게시하기 전이라 저장되지 않았습니다." : (info() && !open() ? "마감되어 저장되지 않았습니다." : "저장이 거부됐습니다. 화면을 새로 연 뒤 다시 해 주세요.")
   : (e && e.message) || "저장하지 못했습니다.";
 async function recordLog(action, details) {
   try { await update(ref(db, "logs/" + (Date.now() + Math.floor(Math.random() * 100000))), { user: username, action, details: details || null, timestamp: Date.now() }); }
@@ -258,7 +263,7 @@ function render() {
   const i = info(), on = open(), off = busy || !online ? "disabled" : "";
   wasOpen = on;
   if (!i) {
-    $("status").innerHTML = `<div class="empty">아직 열린 주문이 없습니다.</div>`;
+    $("status").innerHTML = `<div class="empty">아직 열린 주문이 없습니다.${denied ? "<br>Firebase 규칙을 게시하기 전이라 저장은 되지 않습니다." : ""}</div>`;
     $("mine").hidden = true; $("items").innerHTML = "";
   } else {
     const me = myEntry(), sum = C.summary(order.entries, i.round, order.items), ls = C.linesOf(me);
@@ -487,7 +492,7 @@ $("openForm").onsubmit = async e => {
       "order/items": items, "order/entries": null, "order/checks": null
     }), "주문판을 열었습니다.");
     if (ok) { $("openDlg").close(); recordLog("ORDER_OPEN", { round, title, items: rows.length }); }
-    else $("oErr").textContent = "열지 못했습니다. 다른 사람이 먼저 열었는지, Firebase 규칙이 게시됐는지 확인해 주세요.";
+    else $("oErr").textContent = denied ? "Firebase 규칙을 게시하기 전이라 열지 못했습니다." : "열지 못했습니다. 다른 사람이 먼저 열었는지, Firebase 규칙이 게시됐는지 확인해 주세요.";
   } catch (err) { $("oErr").textContent = err.message; }
 };
 /** 바뀐 품목만 저장합니다. 이름·가격·설명·옵션이 바뀐 품목에는 '변경됨' 시각을 남깁니다. */
