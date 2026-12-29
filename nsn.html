@@ -74,9 +74,10 @@ const toast = m => { const t = $("toast"); t.textContent = m; t.classList.add("s
 $("me").textContent = localStorage.getItem("username") || "";
 $("demo").classList.toggle("on", !NSN_API);
 
-const HINT = { nsn: "숫자 13자리 (줄표 없어도 됨)", pn: "예) MS20470", name: "예) RIVET 또는 리벳" };
+const HINT = { nsn: "13자리 또는 뒤 9자리", pn: "예) MS20470", name: "예) RIVET 또는 리벳" };
 const digits = s => String(s || "").replace(/\D/g, "");
-const dash = s => { const d = digits(s); return d.length === 13 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : String(s || ""); };
+const dash = s => { const d = digits(s); return d.length === 13 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 9)}-${d.slice(9)}`
+  : d.length === 9 ? `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}` : String(s || ""); };
 const LABEL = Object.fromEntries(FIELDS.map(f => [f[0], f[1]]));
 
 /* 보기 설정: 이 기기에 저장. 나중에 항목이 늘어도 맞춰 줌 */
@@ -131,7 +132,7 @@ const mem = new Map();                                   // 같은 검색을 되
 async function find(q, page = 1) {
   q = q.trim();
   const fail = m => { $("stat").textContent = ""; last = null; $("out").innerHTML = `<div class="card empty">${esc(m)}</div>`; };
-  if (by === "nsn" && digits(q).length !== 13) return fail(`재고번호는 숫자 13자리입니다. 지금 ${digits(q).length}자리예요.`);
+  if (by === "nsn" && ![9, 13].includes(digits(q).length)) return fail(`재고번호는 13자리 또는 뒤 9자리로 넣어 주세요. 지금 ${digits(q).length}자리예요.`);
   if (q.length < 2) return fail("두 글자 이상 넣어 주세요.");
   const n = ++seq, kind = by;
   if (!NSN_API) { last = { items: SAMPLE, total: 2, page: 1, q, by, demo: true }; return draw(); }
@@ -145,6 +146,7 @@ async function find(q, page = 1) {
     } catch (e) { r = { error: navigator.onLine ? "조회 서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요." : "인터넷에 연결되어 있지 않습니다." }; }
     if (n !== seq) return;
     $("go").disabled = false;
+    if (r.error === "재고번호는 숫자 13자리입니다.") return fail("9자리 조회는 Worker 코드를 새 것으로 바꿔야 됩니다. 관리자에게 알려 주세요.");
     if (r.error) return fail(/오류 0?5:/.test(r.error)
       ? "방위사업청 서버가 응답하지 않습니다 (오류 05). 번호 문제가 아니니 나중에 다시 조회해 주세요." : r.error);
     mem.set(key, r);
