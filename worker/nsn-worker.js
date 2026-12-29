@@ -28,11 +28,14 @@ export default {
     if (q.length < 2) return send(400, { error: "두 글자 이상 넣어 주세요." });
 
     // 검색 종류별로 시도할 [변수, 값] — 재고번호는 줄표 없는 형식이 안 나오면 줄표 형식으로 한 번 더
-    let tries;
+    let tries, niin = "";
     if (by === "nsn") {
       const d = q.replace(/\D/g, "");
-      if (d.length !== 13) return send(400, { error: "재고번호는 숫자 13자리입니다." });
-      tries = [["scNsn", d], ["scNsn", `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 9)}-${d.slice(9)}`]];
+      if (d.length === 9) {                              // 뒤 9자리(NIIN)만: 되는 형식이 나올 때까지 차례로
+        niin = d;
+        tries = [["scNsn", d], ["scNsn", `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}`], ["scIINbr4131", d]];
+      } else if (d.length === 13) tries = [["scNsn", d], ["scNsn", `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 9)}-${d.slice(9)}`]];
+      else return send(400, { error: "재고번호는 13자리 또는 뒤 9자리입니다." });
     } else if (by === "pn") tries = [["scRefNbr3570", q]];
     else if (by === "name") tries = [[/[가-힣]/.test(q) ? "scShrtNmK122" : "scShrtNm2301", q]];
     else return send(400, { error: "검색 종류가 잘못됐습니다." });
@@ -41,7 +44,11 @@ export default {
       let r;
       for (const [k, v] of tries) {
         r = await call(env.DATA_GO_KR_KEY.trim(), k, v, page);
-        if (r.error || r.items.length) break;
+        if (niin && !r.error) {                          // 뒤 9자리가 정확히 같은 것만 남김
+          r.items = r.items.filter(it => (it.nsn || "").replace(/\D/g, "").endsWith(niin));
+          r.total = r.items.length;
+        }
+        if (r.error ? !(niin && /오류 10:/.test(r.error)) : r.items.length) break;
       }
       return send(r.error ? 502 : 200, r);
     } catch (e) {
