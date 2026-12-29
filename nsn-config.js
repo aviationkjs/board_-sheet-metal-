@@ -5,7 +5,7 @@
 
 /* Cloudflare Worker 주소. 비어 있으면 예시 자료만 보여 줍니다. 예) "https://nsn.내이름.workers.dev"
    ★ 인증키는 여기 적지 마세요 (저장소가 공개입니다). Worker 의 비밀값에만 넣습니다. */
-export const NSN_API = "";
+export const NSN_API = "https://nsn.aviationkjs.workers.dev";
 
 /* 화면 항목: [API 이름, 화면 이름, 처음부터 보일지]. 순서가 기본 표시 순서입니다. */
 export const FIELDS = [
