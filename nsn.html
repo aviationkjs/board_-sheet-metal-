@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script src="session-guard.js?v=20261130"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1F1F22" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="assets/icon-192.png">
+<script src="pwa.js?v=20261124" defer></script>
+<title>NSN 조회</title>
+<link rel="stylesheet" href="tokens.css?v=20261116">
+<link rel="stylesheet" href="header.css?v=20261204b">
+<link rel="stylesheet" href="work-pages.css?v=20261204">
+<script src="work-nav.js?v=20261229" defer></script>
+<style>
+  .ask{display:flex;gap:8px;margin-top:10px}
+  .ask .find{flex:1;min-width:0;margin:0;font-size:16px;height:44px}
+  .ask .btn{height:44px;padding:0 18px;font-size:15px}
+  .recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .recent:empty{display:none}
+  .recent button{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+  .head{display:flex;align-items:center;gap:8px}
+  .item h2{font-size:18px;margin:0;overflow-wrap:anywhere}
+  .nsn{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
+  .nsn b{font-size:15px;color:var(--color-text-accent)}
+  .nsn .btn{min-height:32px;padding:3px 10px;font-size:12px}
+  .item dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px;margin:0;border-top:1px solid var(--color-border);padding-top:10px}
+  .item dt{font-size:12px;color:var(--muted)}
+  .item dd{margin:2px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  .item dd small{font-weight:400;color:var(--muted)}
+  .set{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--color-border);font-size:14px}
+  .set label{flex:1;display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+  .set input{width:18px;height:18px}
+  .set button{width:40px;height:40px;padding:0}
+  .pager{display:flex;justify-content:center;align-items:center;gap:12px}
+</style>
+</head>
+<body>
+  <header>
+    <a href="index.html" class="back-btn">← 보드</a>
+    <h1 class="page-title">NSN 조회</h1>
+    <div class="header-side"><span class="user-chip" id="me"></span></div>
+  </header>
+  <div class="banner" id="demo">예시 화면입니다. 조회 주소를 연결하면 실제 자료가 나옵니다.</div>
+  <main class="wrap">
+    <section class="card">
+      <div class="seg" id="by">
+        <button data-by="nsn">재고번호</button><button data-by="pn">부품번호</button><button data-by="name">품명</button>
+      </div>
+      <form class="ask" id="ask">
+        <input class="find" id="q" aria-label="찾을 값" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60">
+        <button class="btn primary" id="go">조회</button>
+      </form>
+      <div class="recent" id="recent"></div>
+    </section>
+    <div class="head"><span class="stat" id="stat" role="status"></span><span class="grow"></span>
+      <div class="seg" id="mode"><button data-m="card">카드</button><button data-m="table">표</button></div>
+      <button class="btn" id="setBtn">보기 설정</button></div>
+    <div id="out" class="wrap" style="padding:0;width:100%"></div>
+  </main>
+  <div class="back" id="back"><div class="sheet" id="sheet" role="dialog" aria-label="보기 설정"></div></div>
+  <div class="toast" id="toast"></div>
+
+<script type="module">
+import { NSN_API, FIELDS, FSC, NCB } from "./nsn-config.js?v=20261229";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const toast = m => { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), 1800); };
+$("me").textContent = localStorage.getItem("username") || "";
+$("demo").classList.toggle("on", !NSN_API);
+
+const HINT = { nsn: "숫자 13자리 (줄표 없어도 됨)", pn: "예) MS20470", name: "예) RIVET 또는 리벳" };
+const digits = s => String(s || "").replace(/\D/g, "");
+const dash = s => { const d = digits(s); return d.length === 13 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 9)}-${d.slice(9)}` : String(s || ""); };
+const LABEL = Object.fromEntries(FIELDS.map(f => [f[0], f[1]]));
+
+/* 보기 설정: 이 기기에 저장. 나중에 항목이 늘어도 맞춰 줌 */
+const base = () => FIELDS.map(([k, , on]) => ({ k, on }));
+let view = (() => {
+  const s = load("nsn.view", null);
+  if (!s || !Array.isArray(s.f)) return { mode: "card", f: base() };
+  const f = s.f.filter(x => x && LABEL[x.k]);
+  return { mode: s.mode === "table" ? "table" : "card", f: [...f, ...base().filter(b => !f.some(x => x.k === b.k))] };
+})();
+let by = "nsn", last = null, seq = 0;
+
+const SAMPLE = [
+  { nsn: "0000000000001", shrtNm2301: "RIVET, SOLID (SAMPLE)", shrtNmK122: "리벳 (예시)", refNbr_3570: "SAMPLE-0001", cageCd_9250: "00000", fsgFsc: "5320", ncbCd_4130: "37", assndDt_2180: "20260101", inc_4080: "00000" },
+  { nsn: "0000000000002", shrtNm2301: "BOLT, SHEAR (SAMPLE)", shrtNmK122: "볼트 (예시)", refNbr_3570: "SAMPLE-0002", cageCd_9250: "00000", fsgFsc: "5306", ncbCd_4130: "00", assndDt_2180: "20260102", inc_4080: "00000" },
+];
+
+function val(it, k) {
+  const v = it[k]; if (!v) return "-";
+  if (k === "fsgFsc" && FSC[v]) return `${esc(v)} <small>${FSC[v]}</small>`;
+  if (k === "ncbCd_4130" && NCB[v]) return `${esc(v)} <small>${NCB[v]}</small>`;
+  if (k === "assndDt_2180" && /^\d{8}/.test(v)) return `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6, 8)}`;
+  return esc(v);
+}
+const title = it => it.shrtNmK122 || it.prptnDsgntnHanglItmnm || it.EntprzHanglItmnm || it.shrtNm2301 || it.prptnDsgntnEnglshItmnm || it.EntprzEnglshItmnm || "품명 없음";
+const copyBtn = it => it.nsn ? `<button class="btn" data-copy="${esc(dash(it.nsn))}">복사</button>` : "";
+
+function draw() {
+  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.m === view.mode));
+  if (!last) return;
+  const { items, total, page } = last, on = view.f.filter(x => x.on).map(x => x.k);
+  $("stat").textContent = last.demo ? "예시 2건" : `${total.toLocaleString()}건`;
+  if (!items.length) {
+    $("out").innerHTML = `<div class="card empty">국내 목록에서 찾지 못했습니다.<br>번호를 다시 확인하거나 부품번호로 찾아 보세요.<br><br>
+      <a class="btn" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${encodeURIComponent((by === "nsn" ? "NSN " + dash(last.q) : last.q + " NSN"))}">웹에서 찾기</a></div>`;
+    return;
+  }
+  $("out").innerHTML = (view.mode === "table"
+    ? `<section class="card tbl"><table><thead><tr><th>재고번호</th><th>품명</th>${on.map(k => `<th>${LABEL[k]}</th>`).join("")}</tr></thead><tbody>${items.map(it =>
+      `<tr><td><b>${esc(dash(it.nsn)) || "-"}</b></td><td>${esc(title(it))}</td>${on.map(k => `<td>${val(it, k)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`
+    : items.map(it => `<section class="card item"><h2>${esc(title(it))}</h2><div class="nsn"><b>${esc(dash(it.nsn)) || "재고번호 없음"}</b>${copyBtn(it)}</div>
+      ${on.length ? `<dl>${on.map(k => `<div><dt>${LABEL[k]}</dt><dd>${val(it, k)}</dd></div>`).join("")}</dl>` : ""}</section>`).join(""))
+    + (total > 20 && !last.demo ? `<div class="pager"><button class="btn" data-p="${page - 1}" ${page < 2 ? "disabled" : ""}>이전</button><span class="stat">${page} / ${Math.ceil(total / 20)}</span><button class="btn" data-p="${page + 1}" ${page * 20 >= total ? "disabled" : ""}>다음</button></div>` : "");
+}
+$("out").onclick = async e => {
+  const c = e.target.closest("[data-copy]"), p = e.target.closest("[data-p]");
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast("재고번호를 복사했습니다"); } catch (x) { prompt("길게 눌러 복사하세요", c.dataset.copy); } }
+  if (p) { by = last.by; setBy(by); find(last.q, Number(p.dataset.p)); scrollTo(0, 0); }
+};
+
+const mem = new Map();                                   // 같은 검색을 되풀이할 때 하루 조회 횟수를 아낌 (화면을 닫으면 사라짐)
+async function find(q, page = 1) {
+  q = q.trim();
+  const fail = m => { $("stat").textContent = ""; last = null; $("out").innerHTML = `<div class="card empty">${esc(m)}</div>`; };
+  if (by === "nsn" && digits(q).length !== 13) return fail(`재고번호는 숫자 13자리입니다. 지금 ${digits(q).length}자리예요.`);
+  if (q.length < 2) return fail("두 글자 이상 넣어 주세요.");
+  const n = ++seq, kind = by;
+  if (!NSN_API) { last = { items: SAMPLE, total: 2, page: 1, q, by, demo: true }; return draw(); }
+  const key = [kind, kind === "nsn" ? digits(q) : q.toUpperCase(), page].join("|");
+  let r = mem.get(key);
+  if (!r) {
+    $("go").disabled = true; $("stat").textContent = "조회 중…"; $("out").innerHTML = "";
+    try {
+      const res = await fetch(`${NSN_API.replace(/\/$/, "")}/?${new URLSearchParams({ by: kind, q, page })}`);
+      r = await res.json();
+    } catch (e) { r = { error: navigator.onLine ? "조회 서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요." : "인터넷에 연결되어 있지 않습니다." }; }
+    if (n !== seq) return;
+    $("go").disabled = false;
+    if (r.error) return fail(r.error);
+    mem.set(key, r);
+  }
+  $("go").disabled = false;
+  last = { ...r, page, q, by: kind };
+  const text = kind === "nsn" ? dash(q) : q;
+  save("nsn.recent", [{ by: kind, q: text }, ...load("nsn.recent", []).filter(x => x.q !== text)].slice(0, 6));
+  recent(); draw();
+}
+function recent() { $("recent").innerHTML = load("nsn.recent", []).map(x => `<button data-by="${esc(x.by)}" data-q="${esc(x.q)}">${esc(x.q)}</button>`).join(""); }
+function setBy(v) {
+  by = HINT[v] ? v : "nsn";
+  document.querySelectorAll("#by button").forEach(b => b.classList.toggle("on", b.dataset.by === by));
+  $("q").placeholder = HINT[by]; $("q").inputMode = by === "nsn" ? "numeric" : "text";
+}
+$("by").onclick = e => { const b = e.target.closest("[data-by]"); if (b) { setBy(b.dataset.by); $("q").focus(); } };
+$("recent").onclick = e => { const b = e.target.closest("[data-q]"); if (b) { setBy(b.dataset.by); $("q").value = b.dataset.q; find(b.dataset.q); } };
+$("ask").onsubmit = e => { e.preventDefault(); $("q").blur(); find($("q").value); };
+$("mode").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { view.mode = b.dataset.m; save("nsn.view", view); draw(); } };
+
+/* 보기 설정 창 */
+function sheet() {
+  $("sheet").innerHTML = `<h3>보기 설정<button class="x" aria-label="닫기">✕</button></h3><p class="sub">보일 항목과 순서를 정합니다. 이 기기에 저장됩니다.</p>
+    ${view.f.map((x, i) => `<div class="set"><label><input type="checkbox" data-i="${i}" ${x.on ? "checked" : ""}>${LABEL[x.k]}</label>
+      <button class="btn" data-up="${i}" aria-label="${LABEL[x.k]} 위로" ${i ? "" : "disabled"}>↑</button><button class="btn" data-up="${i + 1}" aria-label="${LABEL[x.k]} 아래로" ${i < view.f.length - 1 ? "" : "disabled"}>↓</button></div>`).join("")}
+    <div class="row-acts"><button class="btn" id="reset">처음대로</button><button class="btn primary x2">완료</button></div>`;
+}
+$("setBtn").onclick = () => { sheet(); $("back").classList.add("show"); };
+$("sheet").onchange = e => { if (e.target.dataset.i) { view.f[e.target.dataset.i].on = e.target.checked; save("nsn.view", view); draw(); } };
+$("back").onclick = e => {
+  const u = e.target.closest("[data-up]");
+  if (u) { const i = Number(u.dataset.up); [view.f[i - 1], view.f[i]] = [view.f[i], view.f[i - 1]]; }
+  else if (e.target.id === "reset") view = { mode: view.mode, f: base() };
+  else { if (e.target === $("back") || e.target.closest(".x,.x2")) $("back").classList.remove("show"); return; }
+  save("nsn.view", view); sheet(); draw();
+};
+
+/* 주소로 바로 조회: nsn.html?nsn=… · ?pn=… · ?name=… */
+const P = new URLSearchParams(location.search), kind = ["nsn", "pn", "name"].find(k => P.get(k));
+setBy(kind || "nsn"); recent(); draw();
+if (kind) { $("q").value = P.get(kind); find(P.get(kind)); }
+else if (!NSN_API) { last = { items: SAMPLE, total: 2, page: 1, q: "", by, demo: true }; draw(); }
+</script>
+</body>
+</html>
