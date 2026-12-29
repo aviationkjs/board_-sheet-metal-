@@ -65,7 +65,7 @@
   <div class="toast" id="toast"></div>
 
 <script type="module">
-import { NSN_API, FIELDS, FSC, NCB } from "./nsn-config.js?v=20261229";
+import { NSN_API, FIELDS, FSC, NCB } from "./nsn-config.js?v=20261230";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
@@ -145,7 +145,8 @@ async function find(q, page = 1) {
     } catch (e) { r = { error: navigator.onLine ? "조회 서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요." : "인터넷에 연결되어 있지 않습니다." }; }
     if (n !== seq) return;
     $("go").disabled = false;
-    if (r.error) return fail(r.error);
+    if (r.error) return fail(/오류 0?5:/.test(r.error)
+      ? "방위사업청 서버가 응답하지 않습니다 (오류 05). 번호 문제가 아니니 나중에 다시 조회해 주세요." : r.error);
     mem.set(key, r);
   }
   $("go").disabled = false;
