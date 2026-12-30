@@ -137,19 +137,42 @@ const db = getDatabase(initializeApp({
   appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
 }));
 const isAdmin = localStorage.getItem("username") === "admin";
-let apiKey = "", keyErr = "";
+const ME = localStorage.getItem("username") || "";
+let apiKey = "", keyErr = "", fbUser = null, needPin = false;
 async function loadKey() {
   if (apiKey) return apiKey;
-  keyErr = "";
-  try { await authReady(db.app); apiKey = (await get(ref(db, "nsnConfig/key"))).val() || ""; }
-  catch (e) { keyErr = /permission/i.test(e.message) ? "Firebase 규칙(nsnConfig)이 아직 게시되지 않았습니다." : "Firebase에 연결하지 못했습니다."; }
+  keyErr = ""; needPin = false;
+  try { fbUser = await authReady(db.app); apiKey = (await get(ref(db, "nsnConfig/key"))).val() || ""; }
+  catch (e) { needPin = /permission/i.test(e.message); keyErr = needPin ? "로그인 확인이 필요합니다." : "Firebase에 연결하지 못했습니다."; }
   return apiKey;
 }
 function noKey() {
   $("stat").textContent = ""; last = null;
+  if (needPin) return pinForm();
   $("out").innerHTML = `<div class="card empty">${esc(keyErr || "아직 인증키가 등록되지 않았습니다.")}${isAdmin ? "" : "<br>관리자에게 알려 주세요."}</div>`;
   if (isAdmin && !keyErr) keyForm();
 }
+/* 로그인한 사람만: 이 기기에서 PIN 이 맞는지 서버 규칙이 확인해야 인증키를 읽을 수 있음 */
+function pinForm() {
+  $("out").innerHTML = `<form class="card" id="pinForm"><h2>로그인 확인</h2>
+    <p class="sub">NSN 조회는 로그인한 사람만 쓸 수 있습니다. <b>${esc(ME)}</b> 님의 PIN을 한 번 넣어 주세요.</p>
+    <div class="ask"><input class="find" id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN 4자리"><button class="btn primary">확인</button></div></form>`;
+}
+async function proof(pin) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ME}:${pin}`));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+$("out").addEventListener("submit", async e => {
+  if (e.target.id !== "pinForm") return;
+  e.preventDefault();
+  const pin = $("pinIn").value.trim();
+  if (!/^\d{4}$/.test(pin)) return toast("PIN 4자리를 넣어 주세요");
+  if (!fbUser) return toast("Firebase에 연결하지 못했습니다. 새로고침해 주세요");
+  try { await set(ref(db, "nsnAccess/" + fbUser.uid), { user: ME, proof: await proof(pin) }); }
+  catch (x) { return toast("PIN이 맞지 않습니다"); }
+  toast("확인했습니다");
+  if ($("q").value.trim()) find($("q").value); else if (await loadKey()) $("out").innerHTML = ""; else noKey();
+});
 function keyForm() {
   $("out").insertAdjacentHTML("beforeend", `<form class="card" id="keyForm"><h2>인증키 등록</h2>
     <p class="sub">공공데이터포털에서 받은 인증키를 한 번만 넣으면 모두가 조회할 수 있습니다.</p>

@@ -29,7 +29,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
+const fbUser = await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
 const db = getDatabase(app);
 const notesRef = ref(db, "notes");
 const usersRef = ref(db, "users");
@@ -50,6 +50,8 @@ usernameDiv.innerText = username;
 
 /* 로그아웃 함수 */
 async function handleLogout() {
+  // NSN 조회 권한 회수 (로그아웃하면 이 기기로는 인증키를 읽을 수 없음)
+  if (fbUser) { try { await remove(ref(db, "nsnAccess/" + fbUser.uid)); } catch (e) { console.warn("NSN 권한 회수 실패:", e); } }
   try {
     // 로그아웃 로그 기록
     const newLogRef = ref(db, `logs/${Date.now()}`);

@@ -3,6 +3,7 @@
 `저장에 실패했습니다` 오류는 **콘솔에 배포된 규칙에 그 경로가 없어서** 납니다.
 Realtime Database 는 규칙에 선언되지 않은 경로에 대한 쓰기를 전부 거부합니다.
 
+> **2026-12-30 — NSN 조회.** `nsnConfig/key`(인증키)와 `nsnAccess`(PIN 확인된 기기) 추가. 지금 콘솔에는 `auth != null` 판이 게시돼 있으므로 `docs/database.rules.auth.json` 을 게시하세요.
 > **2026-12-04 — 인력·공구 테스트 데이터(v4).** `tools`(자동 공구통 기록: items · log · need), `events` 에 `type`·`people`, 작업일정 작업에 `crew`·`need`, `stats_test` 아래 `tools`·`events`·`duty` 를 추가했습니다. **머지 전에 먼저 게시**하세요.
 > **2026-12-04 — 조달자료 링크 게시판.** `links/{id}` = { title, url(http/https), memo, cat(카탈로그·견적·기타), author(바꿀 수 없음), createdAt, updatedAt } 를 추가했습니다. **머지 전에 먼저 게시**하세요.
 

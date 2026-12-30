@@ -295,7 +295,7 @@
         };
 
         const app = initializeApp(firebaseConfig);
-        await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
+        const fbUser = await authReady(app);   // DB 쓰기 전에 Firebase 익명 로그인 (규칙 auth != null 대비)
         // 익명 로그인 대기 뒤에는 load 가 이미 지나갔을 수 있으므로 그때는 바로 실행
         const onPageLoad = fn => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn));
         const db = getDatabase(app);
@@ -389,6 +389,16 @@
             }
         }
 
+        // NSN 조회 권한: PIN 해시가 맞아야만 규칙이 받아 줌 (실패해도 로그인은 계속)
+        async function grantNsn(id, pin) {
+            if (!fbUser) return;
+            try {
+                await set(ref(db, 'nsnAccess/' + fbUser.uid), { user: id, proof: await pinHash(id, pin) });
+            } catch (e) {
+                console.warn('NSN 권한 기록 건너뜀:', e && e.message);
+            }
+        }
+
         function finishLogin(id) {
             localStorage.setItem('username', id);
             window.location.href = 'index.html';
@@ -470,6 +480,7 @@
 
             await update(ref(db, 'users/' + id), { lastLogin: Date.now() });
             await recordLog(id, 'LOGIN');
+            await grantNsn(id, pin);
             finishLogin(id);
         }
 
@@ -510,6 +521,7 @@
             await update(ref(db, 'users/' + id), profile);
 
             await recordLog(id, 'SETUP_PIN');
+            await grantNsn(id, pin);
             finishLogin(id);
         }
 
