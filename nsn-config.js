@@ -1,11 +1,7 @@
 /*
- * NSN 조회 설정 — 여기만 고치면 조회 주소와 화면 항목이 바뀝니다.
+ * NSN 조회 설정 — 여기만 고치면 화면 항목이 바뀝니다.
  * API: 방위사업청_국방표준종합서비스_GW (공공데이터포털 15158490)
  */
-
-/* Cloudflare Worker 주소. 비어 있으면 예시 자료만 보여 줍니다. 예) "https://nsn.내이름.workers.dev"
-   ★ 인증키는 여기 적지 마세요 (저장소가 공개입니다). Worker 의 비밀값에만 넣습니다. */
-export const NSN_API = "https://nsn.aviationkjs.workers.dev";
 
 /* 화면 항목: [API 이름, 화면 이름, 처음부터 보일지]. 순서가 기본 표시 순서입니다. */
 export const FIELDS = [
@@ -21,7 +17,7 @@ export const FIELDS = [
   ["prptnDsgntnHanglItmnm", "비지정품명(한글)", false],
   ["prptnDsgntnEnglshItmnm", "비지정품명(영문)", false],
   ["inc_4080", "품명부호(INC)", false],
-  ["IINbr_4131", "임시재고번호", false],
+  ["IINbr_4131", "품목식별번호(IIN)", false],
   ["niinStatCd_2670", "품목상태부호", false],
   ["itemDvsCd", "작성구분", false],
   ["rqstOrgan_2074", "요청기관", false],

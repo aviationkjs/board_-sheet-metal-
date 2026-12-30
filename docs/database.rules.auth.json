@@ -1,5 +1,13 @@
 {
   "rules": {
+    "nsnConfig": {
+      ".read": "auth != null",
+      "key": {
+        ".write": "auth != null",
+        ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 300"
+      },
+      "$other": { ".validate": false }
+    },
     "users": {
       ".read": "auth != null",
       "$id": {
