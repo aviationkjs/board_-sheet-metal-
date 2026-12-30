@@ -44,7 +44,6 @@
     <h1 class="page-title">NSN 조회</h1>
     <div class="header-side"><span class="user-chip" id="me"></span></div>
   </header>
-  <div class="banner" id="demo">예시 화면입니다. 조회 주소를 연결하면 실제 자료가 나옵니다.</div>
   <main class="wrap">
     <section class="card">
       <div class="seg" id="by">
@@ -65,14 +64,17 @@
   <div class="toast" id="toast"></div>
 
 <script type="module">
-import { NSN_API, FIELDS, FSC, NCB } from "./nsn-config.js?v=20261230";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { authReady } from "./auth-ready.js?v=20261130";
+import { FIELDS, FSC, NCB } from "./nsn-config.js?v=20261231";
+import { search, PER } from "./nsn-api.js?v=20261231";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const toast = m => { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("show"), 1800); };
 $("me").textContent = localStorage.getItem("username") || "";
-$("demo").classList.toggle("on", !NSN_API);
 
 const HINT = { nsn: "13자리 또는 뒤 9자리", pn: "예) MS20470", name: "예) RIVET 또는 리벳" };
 const digits = s => String(s || "").replace(/\D/g, "");
@@ -90,10 +92,6 @@ let view = (() => {
 })();
 let by = "nsn", last = null, seq = 0;
 
-const SAMPLE = [
-  { nsn: "0000000000001", shrtNm2301: "RIVET, SOLID (SAMPLE)", shrtNmK122: "리벳 (예시)", refNbr_3570: "SAMPLE-0001", cageCd_9250: "00000", fsgFsc: "5320", ncbCd_4130: "37", assndDt_2180: "20260101", inc_4080: "00000" },
-  { nsn: "0000000000002", shrtNm2301: "BOLT, SHEAR (SAMPLE)", shrtNmK122: "볼트 (예시)", refNbr_3570: "SAMPLE-0002", cageCd_9250: "00000", fsgFsc: "5306", ncbCd_4130: "00", assndDt_2180: "20260102", inc_4080: "00000" },
-];
 
 function val(it, k) {
   const v = it[k]; if (!v) return "-";
@@ -109,7 +107,7 @@ function draw() {
   document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.m === view.mode));
   if (!last) return;
   const { items, total, page } = last, on = view.f.filter(x => x.on).map(x => x.k);
-  $("stat").textContent = last.demo ? "예시 2건" : `${total.toLocaleString()}건`;
+  $("stat").textContent = `${total.toLocaleString()}건${total === 5000 ? " 이상" : ""}`;
   if (!items.length) {
     $("out").innerHTML = `<div class="card empty">국내 목록에서 찾지 못했습니다.<br>번호를 다시 확인하거나 부품번호로 찾아 보세요.<br><br>
       <a class="btn" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${encodeURIComponent((by === "nsn" ? "NSN " + dash(last.q) : last.q + " NSN"))}">웹에서 찾기</a></div>`;
@@ -120,13 +118,75 @@ function draw() {
       `<tr><td><b>${esc(dash(it.nsn)) || "-"}</b></td><td>${esc(title(it))}</td>${on.map(k => `<td>${val(it, k)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`
     : items.map(it => `<section class="card item"><h2>${esc(title(it))}</h2><div class="nsn"><b>${esc(dash(it.nsn)) || "재고번호 없음"}</b>${copyBtn(it)}</div>
       ${on.length ? `<dl>${on.map(k => `<div><dt>${LABEL[k]}</dt><dd>${val(it, k)}</dd></div>`).join("")}</dl>` : ""}</section>`).join(""))
-    + (total > 20 && !last.demo ? `<div class="pager"><button class="btn" data-p="${page - 1}" ${page < 2 ? "disabled" : ""}>이전</button><span class="stat">${page} / ${Math.ceil(total / 20)}</span><button class="btn" data-p="${page + 1}" ${page * 20 >= total ? "disabled" : ""}>다음</button></div>` : "");
+    + (total > PER ? `<div class="pager"><button class="btn" data-p="${page - 1}" ${page < 2 ? "disabled" : ""}>이전</button><span class="stat">${page} / ${Math.ceil(total / PER)}</span><button class="btn" data-p="${page + 1}" ${page * PER >= total ? "disabled" : ""}>다음</button></div>` : "");
 }
 $("out").onclick = async e => {
   const c = e.target.closest("[data-copy]"), p = e.target.closest("[data-p]");
   if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast("재고번호를 복사했습니다"); } catch (x) { prompt("길게 눌러 복사하세요", c.dataset.copy); } }
   if (p) { by = last.by; setBy(by); find(last.q, Number(p.dataset.p)); scrollTo(0, 0); }
 };
+
+/* 인증키: Firebase nsnConfig/key 에 한 번 저장해 모두가 씀. 저장소에는 적지 않음 */
+const db = getDatabase(initializeApp({
+  apiKey: "AIzaSyBsOQMj6GTx1GVJVqjurZGlk0c1v1MjNOk",
+  authDomain: "board-sheet-metal.firebaseapp.com",
+  databaseURL: "https://board-sheet-metal-default-rtdb.firebaseio.com",
+  projectId: "board-sheet-metal",
+  storageBucket: "board-sheet-metal.firebasestorage.app",
+  messagingSenderId: "300454183349",
+  appId: "1:300454183349:web:7a5e681d9c6c1f7b5999fc"
+}));
+const isAdmin = localStorage.getItem("username") === "admin";
+const ME = localStorage.getItem("username") || "";
+let apiKey = "", keyErr = "", fbUser = null, needPin = false;
+async function loadKey() {
+  if (apiKey) return apiKey;
+  keyErr = ""; needPin = false;
+  try { fbUser = await authReady(db.app); apiKey = (await get(ref(db, "nsnConfig/key"))).val() || ""; }
+  catch (e) { needPin = /permission/i.test(e.message); keyErr = needPin ? "로그인 확인이 필요합니다." : "Firebase에 연결하지 못했습니다."; }
+  return apiKey;
+}
+function noKey() {
+  $("stat").textContent = ""; last = null;
+  if (needPin) return pinForm();
+  $("out").innerHTML = `<div class="card empty">${esc(keyErr || "아직 인증키가 등록되지 않았습니다.")}${isAdmin ? "" : "<br>관리자에게 알려 주세요."}</div>`;
+  if (isAdmin && !keyErr) keyForm();
+}
+/* 로그인한 사람만: 이 기기에서 PIN 이 맞는지 서버 규칙이 확인해야 인증키를 읽을 수 있음 */
+function pinForm() {
+  $("out").innerHTML = `<form class="card" id="pinForm"><h2>로그인 확인</h2>
+    <p class="sub">NSN 조회는 로그인한 사람만 쓸 수 있습니다. <b>${esc(ME)}</b> 님의 PIN을 한 번 넣어 주세요.</p>
+    <div class="ask"><input class="find" id="pinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN 4자리"><button class="btn primary">확인</button></div></form>`;
+}
+async function proof(pin) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ME}:${pin}`));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+$("out").addEventListener("submit", async e => {
+  if (e.target.id !== "pinForm") return;
+  e.preventDefault();
+  const pin = $("pinIn").value.trim();
+  if (!/^\d{4}$/.test(pin)) return toast("PIN 4자리를 넣어 주세요");
+  if (!fbUser) return toast("Firebase에 연결하지 못했습니다. 새로고침해 주세요");
+  try { await set(ref(db, "nsnAccess/" + fbUser.uid), { user: ME, proof: await proof(pin) }); }
+  catch (x) { return toast("PIN이 맞지 않습니다"); }
+  toast("확인했습니다");
+  if ($("q").value.trim()) find($("q").value); else if (await loadKey()) $("out").innerHTML = ""; else noKey();
+});
+function keyForm() {
+  $("out").insertAdjacentHTML("beforeend", `<form class="card" id="keyForm"><h2>인증키 등록</h2>
+    <p class="sub">공공데이터포털에서 받은 인증키를 한 번만 넣으면 모두가 조회할 수 있습니다.</p>
+    <div class="ask"><input class="find" id="keyIn" type="password" autocomplete="off" aria-label="인증키"><button class="btn primary">저장</button></div></form>`);
+}
+$("out").addEventListener("submit", async e => {
+  if (e.target.id !== "keyForm") return;
+  e.preventDefault();
+  const v = $("keyIn").value.trim();
+  if (!/^[A-Za-z0-9%+/=_-]{20,300}$/.test(v)) return toast("인증키 전체를 다시 복사해 넣어 주세요");
+  try { await set(ref(db, "nsnConfig/key"), v); } catch (x) { return toast("저장하지 못했습니다. Firebase 규칙을 확인해 주세요"); }
+  apiKey = v; toast("인증키를 저장했습니다");
+  if ($("q").value.trim()) find($("q").value); else $("out").innerHTML = "";
+});
 
 const mem = new Map();                                   // 같은 검색을 되풀이할 때 하루 조회 횟수를 아낌 (화면을 닫으면 사라짐)
 async function find(q, page = 1) {
@@ -135,20 +195,16 @@ async function find(q, page = 1) {
   if (by === "nsn" && ![9, 13].includes(digits(q).length)) return fail(`재고번호는 13자리 또는 뒤 9자리로 넣어 주세요. 지금 ${digits(q).length}자리예요.`);
   if (q.length < 2) return fail("두 글자 이상 넣어 주세요.");
   const n = ++seq, kind = by;
-  if (!NSN_API) { last = { items: SAMPLE, total: 2, page: 1, q, by, demo: true }; return draw(); }
   const key = [kind, kind === "nsn" ? digits(q) : q.toUpperCase(), page].join("|");
   let r = mem.get(key);
   if (!r) {
     $("go").disabled = true; $("stat").textContent = "조회 중…"; $("out").innerHTML = "";
-    try {
-      const res = await fetch(`${NSN_API.replace(/\/$/, "")}/?${new URLSearchParams({ by: kind, q, page })}`);
-      r = await res.json();
-    } catch (e) { r = { error: navigator.onLine ? "조회 서버에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요." : "인터넷에 연결되어 있지 않습니다." }; }
+    const k = await loadKey();
+    r = k ? await search(k, kind, q, page) : null;
     if (n !== seq) return;
     $("go").disabled = false;
-    if (r.error === "재고번호는 숫자 13자리입니다.") return fail("9자리 조회는 Worker 코드를 새 것으로 바꿔야 됩니다. 관리자에게 알려 주세요.");
-    if (r.error) return fail(/오류 0?5:/.test(r.error)
-      ? "방위사업청 서버가 응답하지 않습니다 (오류 05). 번호 문제가 아니니 나중에 다시 조회해 주세요." : r.error);
+    if (!r) return noKey();
+    if (r.error) { fail(r.error); if (isAdmin && ["20", "30", "31"].includes(r.code)) keyForm(); return; }
     mem.set(key, r);
   }
   $("go").disabled = false;
@@ -189,7 +245,7 @@ $("back").onclick = e => {
 const P = new URLSearchParams(location.search), kind = ["nsn", "pn", "name"].find(k => P.get(k));
 setBy(kind || "nsn"); recent(); draw();
 if (kind) { $("q").value = P.get(kind); find(P.get(kind)); }
-else if (!NSN_API) { last = { items: SAMPLE, total: 2, page: 1, q: "", by, demo: true }; draw(); }
+else loadKey().then(k => { if (!k && !last) noKey(); });
 </script>
 </body>
 </html>

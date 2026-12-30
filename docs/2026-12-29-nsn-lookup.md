@@ -1,16 +1,11 @@
 # NSN 조회
 
-보드판 → Cloudflare Worker(인증키 보관, XML→JSON) → 방위사업청 국방표준종합서비스 API.
-전체 자료를 내려받지 않고, 찾을 때마다 한 건씩 조회합니다.
+보드판 화면이 방위사업청 국방표준종합서비스 API(공공데이터포털 15158490)를 직접 부릅니다. 전체 자료는 내려받지 않습니다.
 
-## 연결 순서
-1. 공공데이터포털에서 `방위사업청_국방표준종합서비스_GW` 활용신청 (무료·자동승인): https://www.data.go.kr/data/15158490/openapi.do
-2. Cloudflare 에서 Worker 를 만들고 `worker/nsn-worker.js` 내용을 통째로 붙여 넣어 배포
-3. Worker 의 비밀값(Secret)에 `DATA_GO_KR_KEY` 이름으로 인증키 저장. **저장소에는 올리지 않기** (공개 저장소)
-4. Worker 주소를 `nsn-config.js` 의 `NSN_API` 에 넣고 `sw.js` 의 VERSION 올리기
-
-## 알아 둘 것
-- 개발계정은 하루 100회. 재고번호 조회는 첫 형식에서 안 나오면 줄표 형식으로 한 번 더 불러 2회를 쓸 수 있음. 뒤 9자리(NIIN) 조회는 최대 3회
-- Worker 는 보드판 주소에서 온 요청만 받지만, 로그인까지 확인하지는 않음
-- 화면 항목은 `nsn-config.js` 의 `FIELDS` 에서 고침
-- 다른 화면에서 바로 열기: `nsn.html?nsn=재고번호`, `nsn.html?pn=부품번호`
+- 인증키: Firebase `nsnConfig/key` 에 저장 (admin 이 NSN 조회 화면에서 한 번 입력). **저장소에는 올리지 않기**
+- PIN 으로 로그인한 기기만 키를 읽음: 로그인 때 `nsnAccess/{기기 uid}` 에 PIN 해시를 적고, 규칙이 `secrets` 와 대조. 로그아웃·PIN 초기화·회원 삭제 때 바로 막힘
+- 로그인한 사람은 마음먹으면 키를 꺼내 볼 수 있음. 새어 나가면 포털에서 재발급해 다시 저장
+- 하루 100회(개발계정). 13자리·부품번호·품명은 1회, 뒤 9자리는 최대 2회
+- Cloudflare Worker 중계는 해외에서 나가 오류 05 로 막혀 쓰지 않음 (2026-12-30 확인)
+- 화면 항목은 `nsn-config.js` 의 `FIELDS`, 조회 방법은 `nsn-api.js`
+- 바로 열기: `nsn.html?nsn=재고번호`, `nsn.html?pn=부품번호`

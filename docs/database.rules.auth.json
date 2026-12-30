@@ -1,5 +1,23 @@
 {
   "rules": {
+    "nsnConfig": {
+      "key": {
+        ".read": "auth != null && root.child('nsnAccess').child(auth.uid).child('proof').isString() && root.child('users').child(root.child('nsnAccess').child(auth.uid).child('user').val()).exists() && root.child('nsnAccess').child(auth.uid).child('proof').val() === root.child('secrets').child(root.child('nsnAccess').child(auth.uid).child('user').val()).child('pinHash').val()",
+        ".write": "auth != null && root.child('nsnAccess').child(auth.uid).child('proof').isString() && root.child('users').child(root.child('nsnAccess').child(auth.uid).child('user').val()).exists() && root.child('nsnAccess').child(auth.uid).child('proof').val() === root.child('secrets').child(root.child('nsnAccess').child(auth.uid).child('user').val()).child('pinHash').val() && root.child('nsnAccess').child(auth.uid).child('user').val() === 'admin'",
+        ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 300"
+      },
+      "$other": { ".validate": false }
+    },
+    "nsnAccess": {
+      ".read": false,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['user', 'proof']) && newData.child('user').isString() && root.child('users').child(newData.child('user').val()).exists() && newData.child('proof').val() === root.child('secrets').child(newData.child('user').val()).child('pinHash').val()",
+        "user":  { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "proof": { ".validate": "newData.isString() && newData.val().length === 64" },
+        "$other": { ".validate": false }
+      }
+    },
     "users": {
       ".read": "auth != null",
       "$id": {
